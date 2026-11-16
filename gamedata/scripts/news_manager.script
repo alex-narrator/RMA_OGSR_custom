@@ -1,4 +1,4 @@
-news = {
+local news_sounds = {
 	tips_esc_trader_about_anomalies	= xr_sound.get_safe_sound_object([[characters_voice\scenario\trader\trader_tutorial_anomalies_1]]),
 	tutorial_trader_look_vagon		= xr_sound.get_safe_sound_object([[characters_voice\scenario\trader\trader_tutorial_go_help_tolik_1]]),
 	escape_stalker_killed			= xr_sound.get_safe_sound_object([[characters_voice\scenario\trader\trader_tutorial_end_2]]),
@@ -114,35 +114,35 @@ news = {
 }
 
 tips_icons = {
-	default  = { 0, 658},
-	trader	 = { 332, 893},
-	bes     = { 415, 0},
-	seryi     = { 415, 141},
-	fanat     = { 415, 658},
-	dolg     = { 0, 846},
-	freedom  = { 0, 799},
-	ecolog   = { 498, 0},
-	arena    = { 332, 141},
-	stalker  = { 0, 658},
-	krot     = { 332, 47},
-	barman   = { 332, 235},
-	wolf	 = { 332, 940},
-	o_soznanie = { 415, 893},
-	monolith = { 0, 658},
-    saharov  = { 332, 470},
-    prizrak  = { 415, 704},
-	doctor  = { 415, 846},
-    killer   = { 0, 752},
-	volkodav   = { 332, 517},
-	lukash   = { 415, 235},
-	maks   = { 415, 282},
-	kep   = { 415, 188},
-	screw   = { 913, 470},
-	voronin = { 332, 423},
-	petrenko = { 332, 376},
-	ivancov = { 332, 329},
-	plichko = { 332, 282},
-	prapor = { 415, 47}
+	default 	= { 0, 658},
+	trader 		= { 332, 893},
+	bes 		= { 415, 0},
+	seryi 		= { 415, 141},
+	fanat 		= { 415, 658},
+	dolg 		= { 0, 846},
+	freedom 	= { 0, 799},
+	ecolog 		= { 498, 0},
+	arena 		= { 332, 141},
+	stalker 	= { 0, 658},
+	krot 		= { 332, 47},
+	barman 		= { 332, 235},
+	wolf 		= { 332, 940},
+	o_soznanie 	= { 415, 893},
+	monolith 	= { 0, 658},
+    saharov 	= { 332, 470},
+    prizrak 	= { 415, 704},
+	doctor 		= { 415, 846},
+    killer 		= { 0, 752},
+	volkodav 	= { 332, 517},
+	lukash 		= { 415, 235},
+	maks 		= { 415, 282},
+	kep 		= { 415, 188},
+	screw 		= { 913, 470},
+	voronin 	= { 332, 423},
+	petrenko 	= { 332, 376},
+	ivancov 	= { 332, 329},
+	plichko 	= { 332, 282},
+	prapor 		= { 415, 47}
 }
 
 local icon_by_sid = {
@@ -172,20 +172,66 @@ local sound_prefixes = {
 
 local prefix_base = [[device\pda]]
 
--- pda_news = xr_sound.get_safe_sound_object(pda_prefix.."news")
--- pda_tips = xr_sound.get_safe_sound_object(pda_prefix.."tip")
--- pda_task = xr_sound.get_safe_sound_object(pda_prefix.."objective")
-
 function attach(sm)
 	sm:subscribe({signal = "on_spawn", fun = this.on_spawn})
 	sm:subscribe({signal = "on_task_stage", fun = this.send_task})
+	sm:subscribe({signal = "on_save", fun = this.on_save})
+	sm:subscribe({signal = "on_load", fun = this.on_load})
 end
 
 function on_spawn()
-	-- level.prefetch_many_sounds(pda_prefix)
 	for k,prefix in pairs (sound_prefixes) do
 		level.prefetch_many_sounds(prefix)
 	end
+end
+
+local news = {}
+
+function on_save()
+	local saved_news = table.copy(news)
+	for k, v in pairs(saved_news) do
+		saved_news[k].news_time = xr_vars.ctime_to_table(v.news_time)
+		saved_news[k].news_rect = xr_vars.frect_to_table(v.news_rect)
+	end
+	xr_vars.save_var("saved_news", saved_news)
+end
+
+function on_load()
+	local saved_news = xr_vars.load_var("saved_news", {})
+	for k, v in pairs(saved_news) do
+		saved_news[k].news_time = xr_vars.table_to_ctime(v.news_time)
+		saved_news[k].news_rect = xr_vars.table_to_frect(v.news_rect)
+	end
+	news = saved_news
+end
+
+function get_news()
+	return news
+end
+
+local news_to_show = read_if_exists(sys_ini, "u32", "features", "news_to_show", 250)
+
+local sm = ogsr_signals.get_mgr()
+
+function give_game_news(news_text, news_texture, news_rect, delay, time_to_show)
+	if delay and delay > 0 then
+		add_time_delayed_action(delay * 0.001, function() give_game_news(news_text, news_texture, news_rect, 0, time_to_show) end)
+	return end
+	
+	local news_item = {
+		news_text = news_text,
+		news_texture = news_texture,
+		news_rect = news_rect,
+		news_time = game.get_game_time()
+	}
+	
+	table.insert(news, news_item)
+	
+	while #news > news_to_show do
+		table.remove(news, 1)
+	end
+	
+	sm:call("on_game_news", news_text, news_texture, news_rect, time_to_show)
 end
 
 local sound_name_by_type = {
@@ -242,12 +288,12 @@ function send_tip(actor, news_id, timeout, sender, showtime, sender_id)
 	--' Играем дефолтный звук
 	-- pda_tips:play(db.actor, timeout, sound_object.s2d)
 	play_news_sound("tip")
-	if news[news_id] ~= nil then
+	if news_sounds[news_id] ~= nil then
 		--' Играем звук забитый
-		news[news_id]:play(db.actor, timeout+1, sound_object.s2d)
+		news_sounds[news_id]:play(db.actor, timeout+1, sound_object.s2d)
 
 		--' Необходимо поставить время показа по длине сцены
-		local length = news[news_id]:length()
+		local length = news_sounds[news_id]:length()
 		if length > showtime then
 			showtime = length
 		end
@@ -260,7 +306,7 @@ function send_tip(actor, news_id, timeout, sender, showtime, sender_id)
 	local y = tips_icons[sender][2]
 	
 	local news_text = "%c[255,160,160,160]"..game.translate_string("st_tip").."\\n".."%c[default]"..game.translate_string(news_id)
-	actor:give_game_news(news_text, "ui\\ui_iconsTotal", Frect():set(x,y,83,47), timeout*1000, showtime)
+	give_game_news(news_text, "ui\\ui_iconsTotal", Frect():set(x,y,83,47), timeout*1000, showtime)
 	return true
 end
 function send_tip_nosound(actor, news_id, timeout, sender)
@@ -271,7 +317,7 @@ function send_tip_nosound(actor, news_id, timeout, sender)
 	--' Играем дефолтный звук
 	--pda_tips:play(db.actor, timeout, sound_object.s2d)
 	play_news_sound("tip")
-	local news_sound = news[news_id]
+	local news_sound = news_sounds[news_id]
 
 	return news_sound
 end
@@ -291,7 +337,7 @@ function send_task(task, objective, stage)
 	if actor:is_talking() then	
 		actor:give_talk_message(news_text, task_texture, task_rect, "iconed_answer_item")
 	end	
-	actor:give_game_news(news_text, task_texture, task_rect, 0, 3000)
+	give_game_news(news_text, task_texture, task_rect, 0, 3000)
 end
 
 local icon_by_group = {
@@ -314,18 +360,8 @@ local icon_by_group = {
 	["outfit"] = "ui_outfit",
 }
 
-local type2text = {
-	[0] = "encyclopedia",
-	[1] = "journal",
-	[2] = "task",
-	[3] = "info",
-}
-
-function send_encyclopedy(article_type, group, name)
-	if 
-		type2text[article_type] == "task" or 
-		type2text[article_type] == "info" 
-	then
+function send_encyclopedy(a_type, group, name)
+	if a_type == article_type.task or a_type == article_type.info then
 	return end
 	
 	--pda_news:play(db.actor, 0, sound_object.s2d)	
@@ -340,14 +376,12 @@ function send_encyclopedy(article_type, group, name)
 	local task_texture, task_rect = get_texture_info(icon, "ui_new_pda_info")
 	local header_color = "%c[255,160,160,160]"
 	local text_color = "%c[default]"
-	local header_text = "st_new_"..type2text[article_type].."_info"
+	local header_text = "st_new_"..article_types[a_type].."_info"
 	local news_text = string.format("%s%s\\n%s%s: %s", header_color, game.translate_string(header_text), text_color, game.translate_string(group), game.translate_string(name))
-	db.actor:give_game_news(news_text, task_texture, task_rect, 0, 3000)
-	-- if db.actor:is_talking() then	
-		-- db.actor:give_talk_message(news_text, task_texture, task_rect,"iconed_answer_item")
-	-- else
-		-- db.actor:give_game_news(news_text, task_texture, task_rect, 0, 3000)
-	-- end	
+	give_game_news(news_text, task_texture, task_rect, 0, 3000)
+	if actor:is_talking() then
+		actor:give_talk_message(news_text, task_texture, task_rect, "iconed_answer_item")
+	end	
 end
 function send_treasure(name)
 	--pda_news:play(actor, 0, sound_object.s2d)
@@ -357,7 +391,7 @@ function send_treasure(name)
 	
 	local news_text = "%c[255,160,160,160]"..game.translate_string("st_found_new_treasure").."\\n".."%c[default]"..game.translate_string(name)
 	
-	actor:give_game_news(news_text, task_texture, task_rect, 0, 3000)
+	give_game_news(news_text, task_texture, task_rect, 0, 3000)
 end
 
 function relocate_item(actor, type, item)
@@ -371,7 +405,7 @@ function relocate_item(actor, type, item)
 		if db.actor:is_talking() then
 			db.actor:give_talk_message(news_text, task_texture, task_rect,"iconed_answer_item")
 		else
-			db.actor:give_game_news(news_text, task_texture, task_rect, 0, 3000)
+			give_game_news(news_text, task_texture, task_rect, 0, 3000)
 		end		
 	elseif type == "out" then
 		local task_texture, task_rect = get_texture_info("ui_iconsTotal_lost_thing")
@@ -379,7 +413,7 @@ function relocate_item(actor, type, item)
 		if db.actor:is_talking() then
 			db.actor:give_talk_message(news_text, task_texture, task_rect,"iconed_answer_item")
 		else
-			db.actor:give_game_news(news_text, task_texture, task_rect, 0, 3000)
+			give_game_news(news_text, task_texture, task_rect, 0, 3000)
 		end		
 	end
 	
@@ -396,7 +430,7 @@ function relocate_money(actor, type, amount)
 		if db.actor:is_talking() then
 			db.actor:give_talk_message(news_text, task_texture, task_rect, "iconed_answer_item")
 		end
-		db.actor:give_game_news(news_text, task_texture, task_rect, 0, 3000)		
+		give_game_news(news_text, task_texture, task_rect, 0, 3000)
 	elseif type == "out" then
 		local task_texture, task_rect = get_texture_info("ui_iconsTotal_lost_money")
 		local news_text = "%c[255,160,160,160]"..game.translate_string("general_out_money").."\\n".."%c[default]"..game.translate_string(tostring(amount))
@@ -404,7 +438,7 @@ function relocate_money(actor, type, amount)
 		if db.actor:is_talking() then
 			db.actor:give_talk_message(news_text, task_texture, task_rect, "iconed_answer_item")
 		end
-		db.actor:give_game_news(news_text, task_texture, task_rect, 0, 3000)
+		give_game_news(news_text, task_texture, task_rect, 0, 3000)
 	end
 	
 end
@@ -414,7 +448,7 @@ function custom_news(header_text, news_text, news_icon, news_sound, delay, ttl)
 	local header_color = "%c[255,160,160,160]"
 	local text_color = "%c[default]"
 	local text = string.format("%s%s\\n%s%s", header_color, game.translate_string(header_text), text_color, game.translate_string(news_text))
-	actor:give_game_news(text, news_texture, news_rect, (delay or 0) * 1000, (ttl or 3) * 1000)
+	give_game_news(text, news_texture, news_rect, (delay or 0) * 1000, (ttl or 3) * 1000)
 	if not news_sound then
 		play_news_sound("news", delay or 0)
 	else
@@ -450,7 +484,10 @@ function give_personal_message(sender, header_text, msg_text, sound, delay, ttl)
 	local text_color = "%c[default]"
 	local text = string.format("%s%s\\n%s%s", header_color, game.translate_string(header_text), text_color, game.translate_string(msg_text))
 
-	actor:give_game_news(text, "ui\\ui_iconsTotal", Frect():set(x,y,83,47), (delay or 0) * 1000, (ttl or 3) * 1000)
+	if actor:is_talking() then
+		actor:give_talk_message(text, "ui\\ui_iconsTotal", Frect():set(x,y,83,47), "iconed_answer_item")
+	end
+	give_game_news(text, "ui\\ui_iconsTotal", Frect():set(x,y,83,47), (delay or 0) * 1000, (ttl or 3) * 1000)
 	if not sound then
 		play_news_sound("news", delay or 0)
 	else

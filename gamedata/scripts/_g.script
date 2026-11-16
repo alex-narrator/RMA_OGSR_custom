@@ -85,6 +85,18 @@ table.values = function(t)
 	end
 	return arr
 end
+
+--//ipairs у зворотньому порядку
+function ripairs(t)
+    local function ripairs_it(t, i)
+        i = i - 1
+        local v = t[i]
+        if v ~= nil then
+            return i, v
+        end
+    end
+    return ripairs_it, t, #t + 1
+end
 --==============================================================================================
 -- Взято из аддона Naxac'a
 local to_ptrn = {
@@ -1775,6 +1787,20 @@ user_map_spots = {
 	["red_location_exclamation"] 	= {texture = "exclamation_mark", color = GetARGB(255, 255, 0, 0)},
 }
 
+article_type = {
+	encyclopedia = 0,
+	journal = 1,
+	task = 2,
+	info = 3,
+}
+
+article_types = {
+	[0] = "encyclopedia",
+	[1] = "journal",
+	[2] = "task",
+	[3] = "info",
+}
+
 KEY_BIND_STOP_SCRIPT_ANIM = key_bindings.kSPRINT
 
 --рушійно-подібні константи
@@ -2570,37 +2596,6 @@ function get_translated_character_name(character_name)
 		translated_name = translated_name.." "..game.translate_string(name[2])
 	end
 	return translated_name
-end
-
-function ctime_to_table(time_struct)
-	if not time_struct then
-	return nil end
-	local Y, M, D, h, m, s, ms = time_struct:get(Y, M, D, h, m, s, ms)
-	local time_table = {Y, M, D, h, m, s, ms}
-	return time_table
-end
-
-function table_to_ctime(time_table)
-	if not time_table then
-	return nil end
-	local time_struct = game.CTime()
-	time_struct:set(time_table[1], time_table[2], time_table[3], time_table[4], time_table[5], time_table[5], time_table[7])
-	return time_struct
-end
-
-function ctime_to_string(time_struct)
-	if not time_struct then
-	return nil end
-	table.concat({time_struct:get()}, ',')
-end
-
-function string_to_ctime(time_string)
-	if not time_string then
-	return nil end
-	local time_table = split_string(time_string, ",", true)
-	local time_struct = game.CTime()
-	time_struct:set(time_table[1], time_table[2], time_table[3], time_table[4], time_table[5], time_table[5], time_table[7])
-	return time_struct
 end
 
 function has_enemy_near(victim, radius)

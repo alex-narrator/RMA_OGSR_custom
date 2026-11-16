@@ -1,0 +1,448 @@
+-- -*- mode: lua; coding: windows-1251-dos -*-
+local OVERLAY_XML = "script_overlays\\ui_pda_tab_journal.xml"
+
+local sm = ogsr_signals.get_mgr()
+
+local entry_color_new = GetARGB(255, 100, 255, 100)
+local entry_color_readed = GetARGB(255, 230, 230, 230)
+local article_color_new = GetARGB(255, 255, 215, 0)
+local article_color_readed = GetARGB(255, 230, 230, 230)
+
+local sort_func = articles_utils.sort_translated
+
+local show_article_type = {
+	[article_type.journal] = true,
+	[article_type.info] = true,
+}
+
+class "UIPdaTabJournal" (CUIScriptWnd)
+function UIPdaTabJournal:__init() super()
+	self.articles_tree = articles_utils.build_articles_tree(show_article_type)
+	self:InitControls()
+	self:Subscribe()
+	-- self:SetAutoDelete(true)
+end
+
+function UIPdaTabJournal:__finalize()
+	--log_news("UIPdaTabJournal:__finalize()")
+end
+
+function UIPdaTabJournal:Subscribe()
+	if not self.subscribed then
+		self.subscribed = {
+			{signal = "on_article", self = self, fun = self.OnArticle},
+			{signal = "on_game_news", self = self, fun = self.OnGameNews},
+			--//
+			{signal = "on_add_note", self = self, fun = self.OnAddNote},
+			{signal = "on_remove_note", self = self, fun = self.OnRemoveNote},
+			{signal = "on_edit_note", self = self, fun = self.OnEditNote},			
+		}
+		for _, s in ipairs( self.subscribed ) do
+			sm:subscribe( s )
+		end
+	end
+end
+
+function UIPdaTabJournal:InitControls()
+	self:Init(0, 0, UI_BASE_WIDTH, UI_BASE_HEIGHT)
+	local xml = CScriptXmlInit()
+	self.xml = xml
+	xml:ParseFile(OVERLAY_XML)
+	
+	local name = "background_frame_left"
+	self.back_left = xml:InitFrame(name, self)
+	xml:InitAutoStaticGroup(name..":auto_static", self.back_left)
+	self.left_frame_line = xml:InitFrameLine(name..":left_frame_line", self.back_left)
+	
+	self.left_scroll_view = xml:InitScrollView(name..":left_scroll_view", self.back_left)
+	
+	self.sort_articles_abc = xml:ReadAttribInt(name..":left_scroll_view", "sort_articles_abc", 0) > 0 and true or false
+	self.list_item_height_to_text = xml:ReadAttribInt(name..":left_scroll_view", "list_item_height_to_text", 0) > 0 and true or false
+	self.indent_step = xml:ReadAttribFlt(name..":left_scroll_view", "indent_step", 10)	
+	
+	self.filter_tab = xml:InitTab(name..":filter_tab", self.back_left)
+	self:Register(self.filter_tab, "filter_tab")
+	self:AddCallback("filter_tab", ui_events.TAB_CHANGED, self.OnTabChange, self)
+	
+	self.text_color = {}
+	self.text_color.default = GetARGB(
+		xml:ReadAttribFlt(name..":left_scroll_view:note_item:text", "a", 255),
+		xml:ReadAttribFlt(name..":left_scroll_view:note_item:text", "r", 255),
+		xml:ReadAttribFlt(name..":left_scroll_view:note_item:text", "g", 255),
+		xml:ReadAttribFlt(name..":left_scroll_view:note_item:text", "b", 255)
+	)
+	self.text_color.focused = GetARGB(255, 255, 255, 255)
+	self.text_color.selected = GetARGB(255, 238, 153, 26)		
+	
+	self.color_a = {}
+	self.color_a.default = 50
+	self.color_a.selected = 200
+	self.color_a.focused = 150
+	
+	self.add_note_btn = xml:Init3tButton(name..":add_note_btn", self.back_left)
+	self:Register(self.add_note_btn, "add_note_btn")
+	self:AddCallback("add_note_btn", ui_events.BUTTON_CLICKED, self.OnAddNoteClick, self)		
+	
+	name = "background_frame_right"
+	self.back_right = xml:InitFrame(name, self)
+	xml:InitAutoStaticGroup(name..":auto_static", self.back_right)
+	self.right_frame_line = xml:InitFrameLine(name..":right_frame_line", self.back_right)
+	
+	self.right_scroll_view = xml:InitScrollView(name..":right_scroll_view", self.back_right)
+end
+
+function UIPdaTabJournal:OnShow()
+	self:OnTabChange()
+end
+
+function UIPdaTabJournal:OnTabChange()
+	self.right_frame_line:GetTitleStatic():SetText("")
+	self.right_scroll_view:Clear()
+	
+	self.left_scroll_view:Clear()
+	self.left_scroll_view.statics = {}
+	
+	local i = self.filter_tab:GetActiveIndex()
+	if i == 0 then
+		articles_utils.update_tree_unread_status(self.articles_tree)
+		self:RenderTree(self.articles_tree, 0)		
+	elseif i == 1 then
+		self:ShowNews()
+	elseif i == 2 then
+		self:ShowNotes()		
+	end
+	
+	self.add_note_btn:Show(i == 2)
+end
+
+function UIPdaTabJournal:RenderTree(tree_level, depth)
+	local list_item_path = "background_frame_left:left_scroll_view:article_item"
+    for folder_key, folder_data in articles_utils.pairs_by_keys(tree_level, sort_func) do        
+		local static = self.xml:InitStatic(list_item_path, self.left_scroll_view)
+		static:SetAutoDelete(true)
+        self.xml:InitAutoStaticGroup(list_item_path..":auto_static", static)
+		local id = folder_key
+		
+        -- Текстовий маркер відкриття/закриття
+        local prefix = folder_data.is_open and "[-] " or "[+] "
+        local title = game.translate_string(folder_key)
+        
+		static:SetText(prefix..title)
+		if self.list_item_height_to_text then
+			static:AdjustHeightToText()
+		end
+		
+        -- Розраховуємо відступ у пікселях залежно від глибини (наприклад, 10, 30, 50...)
+        local folder_indent_x = depth * self.indent_step + static:GetTextX()
+        static:SetTextX(folder_indent_x)
+        
+        -- Визначаємо колір: якщо є хоч одна непрочитана стаття всередині — колір зелений/помаранчевий
+		local color = folder_data.has_unread and entry_color_new or entry_color_readed
+		static:SetTextColor(color)
+		static:SetColorA(self.color_a.default)
+        
+		local name = id
+		--log3("register name %s", name)
+		self:Register(static, name)
+		self:AddCallback(name, ui_events.STATIC_FOCUS_RECEIVED, function() self:OnFocusReceived(id) end, self)
+		self:AddCallback(name, ui_events.STATIC_FOCUS_LOST, function() self:OnFocusLost(id) end, self)
+		self:AddCallback(name, ui_events.WINDOW_LBUTTON_DOWN, function() self:OnEntryClick(id) end, self)
+		self.left_scroll_view.statics[id] = static
+        
+        -- Якщо папка відкрита, рендеримо її вміст
+        if folder_data.is_open then
+            -- 1. Рендеримо підпапки (наступний рівень дерева)
+            if folder_data.nodes and next(folder_data.nodes) then
+                self:RenderTree(folder_data.nodes, depth + 1)
+            end
+            
+            -- 2. Рендеримо безпосередньо статті цієї папки
+            -- Спершу відсортуємо статті за алфавітом
+			if self.sort_articles_abc then
+				table.sort(folder_data.articles, function(a, b)
+					return game.translate_string(actor:get_article_name(a)) < game.translate_string(actor:get_article_name(b))
+				end)
+			end
+            
+            for _, article_id in ipairs(folder_data.articles) do
+				local static = self.xml:InitStatic(list_item_path, self.left_scroll_view)
+				static:SetAutoDelete(true)
+				self.xml:InitAutoStaticGroup(list_item_path..":auto_static", static)
+				local id = article_id
+                
+				static:SetText(game.translate_string(actor:get_article_name(article_id)))
+				if self.list_item_height_to_text then
+					static:AdjustHeightToText()
+				end
+				static:SetTextX(folder_indent_x + self.indent_step)
+                
+                -- Колір статті залежить від actor:get_article_readed
+                local is_read = articles_utils.get_article_readed(article_id)--actor:get_article_readed(article_id)
+				local color = is_read and article_color_readed or article_color_new
+				static:SetTextColor(color)
+				static:SetColorA(self.color_a.default)
+                
+				local name = id
+				--log3("register name %s", name)
+				self:Register(static, name)
+				self:AddCallback(name, ui_events.STATIC_FOCUS_RECEIVED, function() self:OnFocusReceived(id) end, self)
+				self:AddCallback(name, ui_events.STATIC_FOCUS_LOST, function() self:OnFocusLost(id) end, self)
+				self:AddCallback(name, ui_events.WINDOW_LBUTTON_DOWN, function() self:OnArticleClick(id) end, self)
+				self.left_scroll_view.statics[id] = static
+            end
+        end
+    end
+end
+
+function UIPdaTabJournal:OnFocusReceived(id)
+	local list_item = self.left_scroll_view.statics[id]
+	if list_item.selected then
+	return end
+	list_item:SetColorA(self.color_a.focused)
+end
+
+function UIPdaTabJournal:OnFocusLost(id)
+	local list_item = self.left_scroll_view.statics[id]
+	if list_item.selected then
+	return end	
+	list_item:SetColorA(self.color_a.default)
+end
+
+function UIPdaTabJournal:OnEntryClick(id)
+	local folder_data = articles_utils.find_article_section(id, self.articles_tree)
+	self.right_scroll_view:Clear()
+	folder_data.is_open = not folder_data.is_open -- Змінюємо стан
+	self:SetNeedUpdate()
+end
+
+function UIPdaTabJournal:OnArticleClick(article_id)
+	self.right_scroll_view:Clear()
+    -- 2. Якщо стаття ще не була прочитана
+    if not articles_utils.get_article_readed(article_id) then
+        articles_utils.set_article_readed(article_id)
+		self:SetNeedUpdate()
+		add_update_delayed_action(2, function() self:SetArticle(article_id) end)
+		return
+    end
+	self:SetArticle(article_id)
+	
+	for k,v in pairs (self.left_scroll_view.statics) do
+		local selected = k == article_id
+		v:SetColorA(selected and self.color_a.selected or self.color_a.default)
+		v.selected = selected
+	end	
+end
+
+function UIPdaTabJournal:OnArticle(npc, group, name, a_type, text)
+	local for_tbl = type(show_article_type) == "table"
+	if (for_tbl and show_article_type[a_type]) or a_type == show_article_type then
+		self.articles_tree = articles_utils.build_articles_tree(show_article_type)
+		self:SetNeedUpdate()
+	end
+end
+
+function UIPdaTabJournal:OnGameNews()
+	if self.filter_tab:GetActiveIndex() ~= 1 then
+	return end
+	self:SetNeedUpdate()
+end
+
+function UIPdaTabJournal:SetArticle(article_id)
+	local list_item_path = "background_frame_right:right_scroll_view"
+	--//name
+	local text = game.translate_string(actor:get_article_name(article_id))
+	self.right_frame_line:GetTitleStatic():SetText(text)
+	--//image
+	local article_image_static = actor:get_article_image(article_id)
+	if article_image_static then
+		local article_image = self.xml:InitStatic(list_item_path..":article_image", self.right_scroll_view)
+		article_image:SetWidth(self.right_scroll_view:GetDesiredChildWidth())
+		local texture_name = article_image_static:GetTextureName()
+		local r = article_image_static:GetOriginalRect()
+		local size = vector2():set(article_image_static:GetWidth(), article_image_static:GetHeight())
+		local image = CUIStatic()
+		image:SetStretchTexture(true)
+		--//послідовність SetOriginalRect та InitTexture важлива!
+		image:SetOriginalRect(r.x1, r.y1, r.x2 - r.x1, r.y2 - r.y1)
+		image:InitTexture(texture_name)
+		image:SetWidth(size.x)
+		image:SetHeight(size.y)
+		article_image:SetHeight(image:GetHeight())
+		local offset = ui_utils.GetOffset("center", image, article_image)
+		image:SetWndPos(offset.x, offset.y)
+		article_image:AttachChild(image)
+		-- log_news("article_image_static for article [%s]", article_id)
+		-- log_news("texture_name [%s]", texture_name)
+		-- log_news("size [%s][%s]", size.x, size.y)
+		-- log_news("rect [%s][%s][%s][%s]", r.x1, r.y1, r.x2, r.y2)		
+	end	
+	local article_text = self.xml:InitStatic(list_item_path..":article_text", self.right_scroll_view)
+	article_text:SetText(game.translate_string(actor:get_article_text(article_id)))
+	article_text:AdjustHeightToText()	
+end
+
+function UIPdaTabJournal:ShowNews()
+	local news = news_manager.get_news()
+	local news_item_path = "background_frame_right:right_scroll_view:news_item"
+	for k, v in ripairs(news) do
+		local news_item = self.xml:InitStatic(news_item_path, self.right_scroll_view)
+		--//icon
+		local news_icon = self.xml:InitStatic(news_item_path..":news_icon", news_item)
+		local image = CUIStatic()
+		image:SetStretchTexture(true)
+		local r = v.news_rect
+		local size = vector2():set(r.x2 * get_current_kx(), r.y2)
+		image:SetOriginalRect(r.x1, r.y1, r.x2, r.y2)
+		image:InitTexture(v.news_texture)
+		image:SetWidth(size.x)
+		image:SetHeight(size.y)
+		ui_utils.FitStaticToSize(news_icon, image, true)
+		local offset = ui_utils.GetOffset("left_top", image, news_icon)
+		image:SetWndPos(offset.x, offset.y)
+		news_icon:AttachChild(image)
+		--//text
+		local news_text = self.xml:InitStatic(news_item_path..":news_text", news_item)
+		news_text:SetText(v.news_text)
+		news_text:AdjustHeightToText()
+		if news_text:GetHeight() > news_item:GetHeight() then
+			news_item:SetHeight(news_text:GetHeight())
+		end
+		--//time
+		local news_time = self.xml:InitStatic(news_item_path..":news_time", news_item)
+		local news_receive_time = v.news_time
+		local text = string.format("[%s %s]", news_receive_time:dateToString(game.CTime.DateToDay), news_receive_time:timeToString(game.CTime.TimeToMinutes))
+		news_time:SetText(text)
+	end
+end
+
+function UIPdaTabJournal:ShowNotes()
+	local list_item_path = "background_frame_left:left_scroll_view:note_item"
+	local divider_path = "background_frame_left:left_scroll_view:divider"
+	
+	local notes = pda.get_notes()
+	table.sort( notes, function(a,b) return a.time > b.time end )
+	
+	for k,v in pairs(notes) do
+		local static = self.xml:InitStatic(list_item_path, self.left_scroll_view)
+		self.xml:InitAutoStaticGroup(list_item_path..":auto_static", static)
+		local text = string.format("[%s] %s", k, v.name)
+		static:SetText(text)
+		static:SetColorA(self.color_a.default)
+		local def_height = static:GetHeight()
+		static:AdjustHeightToText()
+		if static:GetHeight() < def_height then
+			static:SetHeight(def_height)
+		end
+		local name = "note_name_"..k
+		self:Register(static, name)
+		self:AddCallback(name, ui_events.STATIC_FOCUS_RECEIVED, function() self:OnNoteFocusReceived(k) end, self)
+		self:AddCallback(name, ui_events.STATIC_FOCUS_LOST, function() self:OnNoteFocusLost(k) end, self)
+		self:AddCallback(name, ui_events.WINDOW_LBUTTON_DOWN, function() self:OnNoteLButton(k) end, self)
+		self:AddCallback(name, ui_events.WINDOW_LBUTTON_DB_CLICK, function() self:OnNoteDbClick(k) end, self)
+		self.left_scroll_view.statics[k] = static
+		
+		local remove_note_btn = self.xml:Init3tButton(list_item_path..":remove_note_btn", static)
+		name = "remove_note_btn"..k
+		self:Register(remove_note_btn, name)
+		self:AddCallback(name, ui_events.BUTTON_CLICKED, function() self:OnRemoveNoteClick(k) end, self)
+		self.left_scroll_view.statics[k].remove_note_btn = remove_note_btn
+		remove_note_btn:Show(false)
+
+		-- local divider = self.xml:InitStatic(divider_path, self.left_scroll_view)
+	end
+end
+
+function UIPdaTabJournal:OnAddNoteClick()
+	local msg_box = ui_message_box.MessageBoxUserNoteWnd()
+	msg_box:InitAction(game.translate_string("st_add_note"), pda.add_note)
+	--log_news("add note")
+end
+
+function UIPdaTabJournal:OnNoteFocusReceived(i)
+	--log_news("OnNoteFocusReceived %s", i)
+	self.left_scroll_view.statics[i].remove_note_btn:Show(true)
+	local static = self.left_scroll_view.statics[i]
+	if not static.selected then
+		static:SetTextColor(self.text_color.focused)
+		static:SetColorA(self.color_a.focused)
+	end
+end
+
+function UIPdaTabJournal:OnNoteFocusLost(i)
+	--log_news("OnNoteFocusLost %s", i)
+	self.left_scroll_view.statics[i].remove_note_btn:Show(false)
+	local static = self.left_scroll_view.statics[i]
+	if not static.selected then
+		static:SetTextColor(self.text_color.default)
+		static:SetColorA(self.color_a.default)
+	end
+end
+
+function UIPdaTabJournal:OnNoteLButton(i)
+	for k,v in pairs(self.left_scroll_view.statics) do
+		v.selected = k == i
+		if (v.selected) then
+			v:SetTextColor(self.text_color.selected)
+			v:SetColorA(self.color_a.selected)
+		else
+			v:SetTextColor(self.text_color.default)
+			v:SetColorA(self.color_a.default)
+		end
+	end
+	--log_news("OnNoteLButton %s", i)
+	local note = pda.get_notes()[i]
+
+	self.right_scroll_view:Clear()
+	self.right_frame_line:GetTitleStatic():SetText(note.name)
+	
+	local list_item_path = "background_frame_right:right_scroll_view:note_item"
+	local static = self.xml:InitStatic(list_item_path, self.right_scroll_view)
+	self.left_scroll_view.statics[i].note_text_static = static
+	self.xml:InitAutoStaticGroup(list_item_path..":auto_static", static)
+	static:SetText(note.text)
+end
+
+function UIPdaTabJournal:OnNoteDbClick(i)
+	-- log_news("OnNoteDbClick %s", i)
+	local note = pda.get_notes()[i]
+	local msg_box = ui_message_box.MessageBoxUserNoteWnd()
+	msg_box:SetEditText(note.name, note.text)
+	msg_box:InitAction(game.translate_string("st_edit_note"), pda.edit_note, i)	
+end
+
+function UIPdaTabJournal:OnRemoveNoteClick(i)
+	--log_news("OnRemoveNoteClick %s", i)
+	local note = pda.get_notes()[i]
+	local msg_box = ui_message_box.MessageBoxWnd("red")
+	local text = string.format("%s %s ?", game.translate_string("st_del_note"), note.name)
+	msg_box:InitAction(text, pda.remove_note, i)	
+end
+
+function UIPdaTabJournal:OnAddNote(i)
+	self:SetNeedUpdate()
+end
+
+function UIPdaTabJournal:OnEditNote(i)
+	-- self:OnShow()
+	local note = pda.get_notes()[i]
+	self.right_frame_line:GetTitleStatic():SetText(note.name)
+	self.left_scroll_view.statics[i]:SetText(string.format("[%s] %s", i, note.name))
+	self.left_scroll_view.statics[i].note_text_static:SetText(note.text)
+end
+
+function UIPdaTabJournal:OnRemoveNote(i)
+	self:SetNeedUpdate()
+end
+
+function UIPdaTabJournal:SetNeedUpdate()
+	self.need_update = true
+end
+
+function UIPdaTabJournal:Update()
+	CUIScriptWnd.Update(self)
+    -- Перевіряємо, чи був запит на безпечне перемальовування
+    if self.need_update then
+        self.need_update = false
+        self:OnTabChange()
+    end	
+end

@@ -110,6 +110,8 @@ function MainIngameOverlay:Subscribe()
 			
 			{signal = "on_actor_weapon_fire_mode_change", self = self, fun = self.ShowActiveitemInfoSilent},
 			{signal = "on_actor_weapon_grenade_mode_change", self = self, fun = self.ShowActiveitemInfoSilent},
+			
+			{signal = "on_game_news", self = self, fun = self.AddNews},
 		}
 		local sm = ogsr_signals.get_mgr()
 		for _, s in ipairs( self.subscribed ) do
@@ -340,6 +342,11 @@ function MainIngameOverlay:InitControls()
 	self.tip_cursor:SetHeight(size)
 	local offset = ui_utils.GetOffset("center", self.tip_cursor, self.owner)
 	self.tip_cursor:SetWndPos(offset.x, offset.y)
+	
+	--//news
+	root = "news_scroll_view"
+	self.news_scroll_view = xml:InitScrollView(root, self)
+	self.news = {}
 	
 	--//flashing icon
 	root = "flashing_icon"
@@ -787,8 +794,8 @@ end
 
 function MainIngameOverlay:UpdateNavigation()
 	local minimap_mode = get_script_option_value("minimap_mode")
-	local show_minimap = minimap_mode == 1 or minimap_mode == 3
-	local show_compass = minimap_mode == 2 or minimap_mode == 3
+	local show_minimap = minimap_mode == 1 or minimap_mode == 3 or self.tutorial_minimap_show
+	local show_compass = minimap_mode == 2 or minimap_mode == 3 or self.tutorial_minimap_show
 	self.minimap:Show(show_minimap)
 	self.front_view_compass:Show(show_compass)
 end
@@ -840,8 +847,9 @@ function MainIngameOverlay:UpdateTargetTip()
 		self.target_tip:Show(text ~= "")
 		
 		if self.target_tip:IsShown() then
-			self.target_tip:AdjustWidthToText()
+			
 			self.target_tip:AdjustHeightToText()
+			self.target_tip:AdjustWidthToText()
 		
 			self.target_tip:SetWidth(self.target_tip:GetWidth() + self.target_tip.border)
 			self.target_tip:SetHeight(self.target_tip:GetHeight() + self.target_tip.border)
@@ -860,7 +868,7 @@ function MainIngameOverlay:UpdateTargetTip()
 			self.target_tip:SetWndPos(offset.x, offset.y)
 		end
 	end
-	--self.tip_cursor:Show(tip and tip ~= "" and not get_console():get_bool("hud_crosshair"))
+
 	local is_zoom = actor_obj:is_zoom_aiming_mode()
 	local hud_target_mode = get_script_option_value("hud_target_mode")
 	local show = false
@@ -1324,8 +1332,9 @@ function MainIngameOverlay:AddInfoMessage(static_id, text, ttl)
 	local info_message = self.info_message[static_id]
 	if not info_message then
 		log_news("~%s AddInfoMessage : static id [%s] are not described in %s", script_name(), static_id, OVERLAY_XML)
-	return end	
+	return end
 	local static = info_message.static
+	static:ResetLightAnim()	
 	static:SetText(game.translate_string(text))
 	static:Show(true)
 	self:BringToTop(static)
@@ -1478,6 +1487,71 @@ function MainIngameOverlay:OnActorDeath()
 	self:StopProjectileParticles()
 end
 
+function MainIngameOverlay:AddNews(text, texture, rect, time_to_show)
+	if not time_to_show or time_to_show == 0 then
+	return end
+	
+	local news_item_path = "news_scroll_view:news_item"
+	
+	local function setup_light_anim(static)
+		static:SetLightAnimDelay(time_to_show)
+		static:SetLightAnim("ui_main_msgs_short", false, true, true, true)
+	end
+	
+	local news_item = self.xml:InitStatic(news_item_path, self.news_scroll_view)
+	setup_light_anim(news_item)
+	--//icon
+	local news_icon = self.xml:InitStatic(news_item_path..":news_icon", news_item)
+	setup_light_anim(news_icon)
+	local image = CUIStatic()
+	setup_light_anim(image)
+	image:SetStretchTexture(true)
+	local r = rect
+	local size = vector2():set(r.x2 * get_current_kx(), r.y2)
+	image:SetOriginalRect(r.x1, r.y1, r.x2, r.y2)
+	image:InitTexture(texture)
+	image:SetWidth(size.x)
+	image:SetHeight(size.y)
+	ui_utils.FitStaticToSize(news_icon, image, true)
+	local offset = ui_utils.GetOffset("left_top", image, news_icon)
+	image:SetWndPos(offset.x, offset.y)
+	news_icon:AttachChild(image)
+	--//text
+	local news_text = self.xml:InitStatic(news_item_path..":news_text", news_item)
+	setup_light_anim(news_text)
+	news_text:SetText(text)
+	news_text:AdjustHeightToText()
+	if news_text:GetHeight() > news_item:GetHeight() then
+		news_item:SetHeight(news_text:GetHeight())
+	end
+	--//time
+	local news_time = self.xml:InitStatic(news_item_path..":news_time", news_item)
+	setup_light_anim(news_time)
+	local news_receive_time = game.get_game_time()
+	-- local text = string.format("%s %s", news_receive_time:dateToString(game.CTime.DateToDay), news_receive_time:timeToString(game.CTime.TimeToMinutes))
+	local text = string.format("[%s]", news_receive_time:timeToString(game.CTime.TimeToMinutes))
+	news_time:SetText(text)
+	
+	local news_entry = {
+		news_item = news_item,
+		hide_time = time_global() + time_to_show
+	}
+	
+	table.insert(self.news, news_entry)
+end
+
+function MainIngameOverlay:UpdateNews()
+	local tg = time_global()
+	for k,v in ripairs(self.news) do
+		if tg > v.hide_time then
+			if v.news_item:IsLightAnimStopped() then
+				self.news_scroll_view:RemoveWindow(v.news_item)
+				table.remove(self.news, k)
+			end
+		end
+	end
+end
+
 function MainIngameOverlay:Update()
 	CUIScriptWnd.Update(self)
 	if not actor:alive() then
@@ -1502,4 +1576,6 @@ function MainIngameOverlay:Update()
 	self:UpdateInfoMessages()
 	
 	self:UpdateGrenadeMarker()
+	
+	self:UpdateNews()
 end

@@ -1528,7 +1528,7 @@ function save_logic_online( obj )
 		ini:remove_line( "xr_logic", "act_time" )
 	end
 	if st.activation_game_time then
-		ini:w_string("xr_logic", "act_g_time", ctime_to_string( st.activation_game_time ))
+		ini:w_string("xr_logic", "act_g_time", xr_vars.ctime_to_string( st.activation_game_time ))
 	else
 		ini:remove_line( "xr_logic", "act_g_time" )
 	end
@@ -1561,7 +1561,7 @@ function load_logic_online( obj )
 		st.activation_time = time_global() - tonumber( st.activation_time )
 	end
 	if st.activation_game_time then
-		st.activation_game_time = string_to_ctime( st.activation_game_time )
+		st.activation_game_time = xr_vars.string_to_ctime( st.activation_game_time )
 	end
 	return true
 end

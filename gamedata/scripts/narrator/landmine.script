@@ -62,7 +62,7 @@ function give_deploy_msg(item_sect, mine_zone_id)
 		"%c[UI_orange]",
 		inv_name
 	)
-	actor:give_game_news(news_text, "ui\\ui_iconstotal", Frect():set(747, 517, 83, 47), 0, 3000)
+	news_manager.give_game_news(news_text, "ui\\ui_iconstotal", Frect():set(747, 517, 83, 47), 0, 3000)
 	xr_sound.get_safe_sound_object(snd):play(actor, 0, sound_object.s2d)
 	local text = string.format("%s%s", 
 		"%c[UI_orange]",

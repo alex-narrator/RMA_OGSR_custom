@@ -1,0 +1,250 @@
+-- -*- mode: lua; coding: windows-1251-dos -*-
+local OVERLAY_XML = "script_overlays\\ui_pda_tab_encyclopedia.xml"
+
+local sm = ogsr_signals.get_mgr()
+
+local entry_color_new = GetARGB(255, 100, 255, 100)
+local entry_color_readed = GetARGB(255, 230, 230, 230)
+local article_color_new = GetARGB(255, 255, 215, 0)
+local article_color_readed = GetARGB(255, 230, 230, 230)
+
+local show_article_type = article_type.encyclopedia
+
+local sort_func = articles_utils.sort_translated
+
+class "UIPdaTabEncyclopedia" (CUIScriptWnd)
+function UIPdaTabEncyclopedia:__init() super()
+	self.articles_tree = articles_utils.build_articles_tree(show_article_type)
+	self:InitControls()
+	self:Subscribe()
+	-- self:SetAutoDelete(true)
+end
+
+function UIPdaTabEncyclopedia:__finalize()
+	--log_news("UIPdaTabEncyclopedia:__finalize()")
+end
+
+function UIPdaTabEncyclopedia:Subscribe()
+	if not self.subscribed then
+		self.subscribed = {
+			{signal = "on_article", self = self, fun = self.OnArticle},
+		}
+		for _, s in ipairs( self.subscribed ) do
+			sm:subscribe( s )
+		end
+	end
+end
+
+function UIPdaTabEncyclopedia:InitControls()
+	self:Init(0, 0, UI_BASE_WIDTH, UI_BASE_HEIGHT)
+	local xml = CScriptXmlInit()
+	self.xml = xml
+	xml:ParseFile(OVERLAY_XML)
+	
+	local name = "background_frame_left"
+	self.back_left = xml:InitFrame(name, self)
+	xml:InitAutoStaticGroup(name..":auto_static", self.back_left)
+	self.left_frame_line = xml:InitFrameLine(name..":left_frame_line", self.back_left)
+	
+	self.left_scroll_view = xml:InitScrollView(name..":left_scroll_view", self.back_left)
+	
+	self.sort_articles_abc = xml:ReadAttribInt(name..":left_scroll_view", "sort_articles_abc", 0) > 0 and true or false
+	self.list_item_height_to_text = xml:ReadAttribInt(name..":left_scroll_view", "list_item_height_to_text", 0) > 0 and true or false
+	self.indent_step = xml:ReadAttribFlt(name..":left_scroll_view", "indent_step", 10)
+	
+	self.color_a = {}
+	self.color_a.default = 50
+	self.color_a.selected = 200
+	self.color_a.focused = 150
+	
+	name = "background_frame_right"
+	self.back_right = xml:InitFrame(name, self)
+	xml:InitAutoStaticGroup(name..":auto_static", self.back_right)
+	self.right_frame_line = xml:InitFrameLine(name..":right_frame_line", self.back_right)
+	
+	self.right_scroll_view = xml:InitScrollView(name..":right_scroll_view", self.back_right)
+end
+
+function UIPdaTabEncyclopedia:OnShow()
+	self.right_frame_line:GetTitleStatic():SetText("")
+	self.right_scroll_view:Clear()
+	
+	self.left_scroll_view:Clear()
+	self.left_scroll_view.statics = {}
+	
+	articles_utils.update_tree_unread_status(self.articles_tree)
+	self:RenderTree(self.articles_tree, 0)
+end
+
+-- Функція динамічної генерації списку
+function UIPdaTabEncyclopedia:RenderTree(tree_level, depth)
+	local list_item_path = "background_frame_left:left_scroll_view:list_item"
+    for folder_key, folder_data in articles_utils.pairs_by_keys(tree_level, sort_func) do        
+		local static = self.xml:InitStatic(list_item_path, self.left_scroll_view)
+		static:SetAutoDelete(true)
+        self.xml:InitAutoStaticGroup(list_item_path..":auto_static", static)
+		local id = folder_key
+		
+        -- Текстовий маркер відкриття/закриття
+        local prefix = folder_data.is_open and "[-] " or "[+] "
+        local title = game.translate_string(folder_key)
+        
+		static:SetText(prefix..title)
+		if self.list_item_height_to_text then
+			static:AdjustHeightToText()
+		end
+		
+        -- Розраховуємо відступ у пікселях залежно від глибини (наприклад, 10, 30, 50...)
+        local folder_indent_x = depth * self.indent_step + static:GetTextX()
+        static:SetTextX(folder_indent_x)
+        
+        -- Визначаємо колір: якщо є хоч одна непрочитана стаття всередині — колір зелений/помаранчевий
+		local color = folder_data.has_unread and entry_color_new or entry_color_readed
+		static:SetTextColor(color)
+		static:SetColorA(self.color_a.default)
+        
+		local name = id
+		--log3("register name %s", name)
+		self:Register(static, name)
+		self:AddCallback(name, ui_events.STATIC_FOCUS_RECEIVED, function() self:OnFocusReceived(id) end, self)
+		self:AddCallback(name, ui_events.STATIC_FOCUS_LOST, function() self:OnFocusLost(id) end, self)
+		self:AddCallback(name, ui_events.WINDOW_LBUTTON_DOWN, function() self:OnEntryClick(id) end, self)
+		self.left_scroll_view.statics[id] = static
+        
+        -- Якщо папка відкрита, рендеримо її вміст
+        if folder_data.is_open then
+            -- 1. Рендеримо підпапки (наступний рівень дерева)
+            if folder_data.nodes and next(folder_data.nodes) then
+                self:RenderTree(folder_data.nodes, depth + 1)
+            end
+            
+            -- 2. Рендеримо безпосередньо статті цієї папки
+            -- Спершу відсортуємо статті за алфавітом
+			if self.sort_articles_abc then
+				table.sort(folder_data.articles, function(a, b)
+					return game.translate_string(actor:get_article_name(a)) < game.translate_string(actor:get_article_name(b))
+				end)
+			end
+            
+            for _, article_id in ipairs(folder_data.articles) do
+				local static = self.xml:InitStatic(list_item_path, self.left_scroll_view)
+				static:SetAutoDelete(true)
+				self.xml:InitAutoStaticGroup(list_item_path..":auto_static", static)
+				local id = article_id
+                
+				static:SetText(game.translate_string(actor:get_article_name(article_id)))
+				if self.list_item_height_to_text then
+					static:AdjustHeightToText()
+				end
+				static:SetTextX(folder_indent_x + self.indent_step)
+                
+                -- Колір статті залежить від actor:get_article_readed
+                local is_read = articles_utils.get_article_readed(article_id)--actor:get_article_readed(article_id)
+				local color = is_read and article_color_readed or article_color_new
+				static:SetTextColor(color)
+				static:SetColorA(self.color_a.default)
+                
+				local name = id
+				--log3("register name %s", name)
+				self:Register(static, name)
+				self:AddCallback(name, ui_events.STATIC_FOCUS_RECEIVED, function() self:OnFocusReceived(id) end, self)
+				self:AddCallback(name, ui_events.STATIC_FOCUS_LOST, function() self:OnFocusLost(id) end, self)
+				self:AddCallback(name, ui_events.WINDOW_LBUTTON_DOWN, function() self:OnArticleClick(id) end, self)
+				self.left_scroll_view.statics[id] = static
+            end
+        end
+    end
+end
+
+function UIPdaTabEncyclopedia:OnFocusReceived(id)
+	local list_item = self.left_scroll_view.statics[id]
+	if list_item.selected then
+	return end
+	list_item:SetColorA(self.color_a.focused)
+end
+
+function UIPdaTabEncyclopedia:OnFocusLost(id)
+	local list_item = self.left_scroll_view.statics[id]
+	if list_item.selected then
+	return end	
+	list_item:SetColorA(self.color_a.default)
+end
+
+function UIPdaTabEncyclopedia:OnEntryClick(id)
+	local folder_data = articles_utils.find_article_section(id, self.articles_tree)
+	self.right_scroll_view:Clear()
+	folder_data.is_open = not folder_data.is_open -- Змінюємо стан
+	self:SetNeedUpdate()
+end
+
+function UIPdaTabEncyclopedia:OnArticleClick(article_id)
+	self.right_scroll_view:Clear()
+    -- 2. Якщо стаття ще не була прочитана
+    if not articles_utils.get_article_readed(article_id) then
+        articles_utils.set_article_readed(article_id)
+		self:SetNeedUpdate()
+		add_update_delayed_action(2, function() self:SetArticle(article_id) end)
+		return
+    end
+	self:SetArticle(article_id)
+	
+	for k,v in pairs (self.left_scroll_view.statics) do
+		local selected = k == article_id
+		v:SetColorA(selected and self.color_a.selected or self.color_a.default)
+		v.selected = selected
+	end	
+end
+
+function UIPdaTabEncyclopedia:OnArticle(npc, group, name, a_type, text)
+	if a_type == show_article_type then
+		self.articles_tree = articles_utils.build_articles_tree(show_article_type)
+		self:SetNeedUpdate()
+	end
+end
+
+function UIPdaTabEncyclopedia:SetNeedUpdate()
+	self.need_update = true
+end
+
+function UIPdaTabEncyclopedia:SetArticle(article_id)
+	local list_item_path = "background_frame_right:right_scroll_view"
+	--//name
+	local text = game.translate_string(actor:get_article_name(article_id))
+	self.right_frame_line:GetTitleStatic():SetText(text)
+	--//image
+	local article_image_static = actor:get_article_image(article_id)
+	if article_image_static then
+		local article_image = self.xml:InitStatic(list_item_path..":article_image", self.right_scroll_view)
+		article_image:SetWidth(self.right_scroll_view:GetDesiredChildWidth())
+		local texture_name = article_image_static:GetTextureName()
+		local r = article_image_static:GetOriginalRect()
+		local size = vector2():set(article_image_static:GetWidth(), article_image_static:GetHeight())
+		local image = CUIStatic()
+		image:SetStretchTexture(true)
+		--//послідовність SetOriginalRect та InitTexture важлива!
+		image:SetOriginalRect(r.x1, r.y1, r.x2, r.y2)
+		image:InitTexture(texture_name)
+		image:SetWidth(size.x)
+		image:SetHeight(size.y)
+		article_image:SetHeight(image:GetHeight())
+		local offset = ui_utils.GetOffset("center", image, article_image)
+		image:SetWndPos(offset.x, offset.y)
+		article_image:AttachChild(image)
+		-- log_news("article_image_static for article [%s]", article_id)
+		-- log_news("texture_name [%s]", texture_name)
+		-- log_news("size [%s][%s]", size.x, size.y)
+		-- log_news("rect [%s][%s][%s][%s]", r.x1, r.y1, r.x2, r.y2)		
+	end	
+	local article_text = self.xml:InitStatic(list_item_path..":article_text", self.right_scroll_view)
+	article_text:SetText(game.translate_string(actor:get_article_text(article_id)))
+	article_text:AdjustHeightToText()	
+end
+
+function UIPdaTabEncyclopedia:Update()
+	CUIScriptWnd.Update(self)
+    -- Перевіряємо, чи був запит на безпечне перемальовування
+    if self.need_update then
+        self.need_update = false -- Одразу скидаємо, щоб не зациклити
+        self:OnShow()               -- Тепер очищення ScrollView пройде абсолютно безпечно
+    end	
+end

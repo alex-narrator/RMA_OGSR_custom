@@ -1357,7 +1357,9 @@ end
 
 function ActorMenuOverlay:TakeAll()
 	inventory.take_all(self.target)
-	self:Exit()
+	--//це треба щоб враховувати передачу що відбуваєтсья при відкритому інвентарі
+	--//наприклад для "укусу" артефактів
+	add_update_delayed_action(1, function() self:Exit() end)
 end
 function ActorMenuOverlay:MoveAllRuck()
 	if self.icons_per_frame == 0 then
@@ -2065,7 +2067,8 @@ function ActorMenuOverlay:SetInvTip(input, ttl)
 				text = text.."\\n"..game.translate_string("st_tip_use_sleeping_bag")
 			end
 		end
-		self.inventory_tip:SetText(text)	
+		self.inventory_tip:SetText(text)
+		self.inventory_tip:ResetLightAnim()
 	end
 end
 

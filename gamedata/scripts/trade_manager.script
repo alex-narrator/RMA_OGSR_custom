@@ -193,7 +193,7 @@ function on_save()
 		tt.current_buy_supplies = v.current_buy_supplies or nil
 		tt.deficit = v.deficit or nil
 		local diff = v.resuply_time and v.resuply_time:diffSec(game.get_game_time()) or 0
-		tt.resuply_time = diff > 0 and ctime_to_table(v.resuply_time) or nil
+		tt.resuply_time = diff > 0 and xr_vars.ctime_to_table(v.resuply_time) or nil
 	end
 	xr_vars.save_var("tm_data", tm_data)
 end
@@ -220,7 +220,7 @@ function on_load()
 			tt.deficit = v.deficit
 		end
 		if v.resuply_time then
-			tt.resuply_time = table_to_ctime(v.resuply_time)
+			tt.resuply_time = xr_vars.table_to_ctime(v.resuply_time)
 		end		
 	end	
 end

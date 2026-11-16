@@ -17,9 +17,9 @@ end
 function UIPdaTabOptions:Subscribe()
 	if not self.subscribed then
 		self.subscribed = {
-			{signal = "on_add_note", self = self, fun = self.OnAddNote},
-			{signal = "on_remove_note", self = self, fun = self.OnRemoveNote},
-			{signal = "on_edit_note", self = self, fun = self.OnEditNote},
+			-- {signal = "on_add_note", self = self, fun = self.OnAddNote},
+			-- {signal = "on_remove_note", self = self, fun = self.OnRemoveNote},
+			-- {signal = "on_edit_note", self = self, fun = self.OnEditNote},
 		}
 		for _, s in ipairs( self.subscribed ) do
 			sm:subscribe( s )
@@ -46,16 +46,9 @@ function UIPdaTabOptions:InitControls()
 	self:AddCallback(name, ui_events.TRACKBAR_CHANGED, self.ChangeBrightness, self)
 	self.screen_brightness_track:SetTrackValue(pda.get_screen_brisghtness() * 100)
 	
-	self.left_frame_line_notes = xml:InitFrameLine(root..":left_frame_line_notes", self.back_left)
+	self.left_scroll_view = xml:InitScrollView(root..":left_scroll_view", self.back_left)
 	
-	name = "add_note_btn"
-	self.add_note_btn = xml:Init3tButton(root..":"..name, self.back_left)
-	self:Register(self.add_note_btn, name)
-	self:AddCallback(name, ui_events.BUTTON_CLICKED, self.OnAddNoteClick, self)	
-	
-	self.left_scroll_view_notes = xml:InitScrollView(root..":left_scroll_view_notes", self.back_left)
-	
-	--//спецально інітиться нижче за left_scroll_view_notes щоб перекривати його при розкритті списку опцій звуку
+	--//спецально інітиться нижче за left_scroll_view щоб перекривати його при розкритті списку опцій звуку
 	self.sound_mode = xml:InitStatic(root..":sound_mode", self.back_left)
 	self.sound_check_button = xml:Init3tButton(root..":sound_mode:sound_check_button", self.sound_mode)
 	name = "sound_check_button"
@@ -79,15 +72,20 @@ function UIPdaTabOptions:InitControls()
 	end
 	self.sound_mode_combobox:SetCurrentID(pda.get_sound_mode())	
 	
-	self.color = {}
-	self.color.default = GetARGB(
-		xml:ReadAttribFlt(root..":left_scroll_view_notes:list_item:text", "a", 255),
-		xml:ReadAttribFlt(root..":left_scroll_view_notes:list_item:text", "r", 255),
-		xml:ReadAttribFlt(root..":left_scroll_view_notes:list_item:text", "g", 255),
-		xml:ReadAttribFlt(root..":left_scroll_view_notes:list_item:text", "b", 255)
+	self.text_color = {}
+	self.text_color.default = GetARGB(
+		xml:ReadAttribFlt(root..":left_scroll_view:list_item:text", "a", 255),
+		xml:ReadAttribFlt(root..":left_scroll_view:list_item:text", "r", 255),
+		xml:ReadAttribFlt(root..":left_scroll_view:list_item:text", "g", 255),
+		xml:ReadAttribFlt(root..":left_scroll_view:list_item:text", "b", 255)
 	)
-	self.color.focused = GetARGB(255, 255, 255, 255)
-	self.color.selected = GetARGB(255, 238, 153, 26)	
+	self.text_color.focused = GetARGB(255, 255, 255, 255)
+	self.text_color.selected = GetARGB(255, 238, 153, 26)
+	
+	self.color_a = {}
+	self.color_a.default = 50
+	self.color_a.selected = 200
+	self.color_a.focused = 150	
 	
 	name = "background_frame_right"
 	root = name
@@ -95,7 +93,7 @@ function UIPdaTabOptions:InitControls()
 	xml:InitAutoStaticGroup(root..":auto_static", self.back_right)
 	self.right_frame_line = xml:InitFrameLine(root..":right_frame_line", self.back_right)
 	
-	self.right_scroll_view_notes = xml:InitScrollView(root..":right_scroll_view_notes", self.back_right)
+	self.right_scroll_view = xml:InitScrollView(root..":right_scroll_view", self.back_right)
 end
 
 function UIPdaTabOptions:ChangeBrightness()
@@ -120,121 +118,14 @@ end
 function UIPdaTabOptions:OnShow(skip_right_frame_reset)
 	if not skip_right_frame_reset then
 		self.right_frame_line:GetTitleStatic():SetText("")
-		self.right_scroll_view_notes:Clear()
+		self.right_scroll_view:Clear()
 	end
 	
-	self.left_scroll_view_notes:Clear()
-	self.left_scroll_view_notes.statics = {}
+	self.left_scroll_view:Clear()
+	self.left_scroll_view.statics = {}
 	
-	local list_item_path = "background_frame_left:left_scroll_view_notes:list_item"
-	local divider_path = "background_frame_left:left_scroll_view_notes:divider"
-	
-	local notes = pda.get_notes()
-	table.sort( notes, function(a,b) return a.time > b.time end )
-	
-	for k,v in pairs(notes) do
-		local static = self.xml:InitStatic(list_item_path, self.left_scroll_view_notes)
-		self.xml:InitAutoStaticGroup(list_item_path..":auto_static", static)
-		local text = string.format("[%s] %s", k, v.name)
-		static:SetText(text)
-		local def_height = static:GetHeight()
-		static:AdjustHeightToText()
-		if static:GetHeight() < def_height then
-			static:SetHeight(def_height)
-		end
-		local name = "note_name_"..k
-		self:Register(static, name)
-		self:AddCallback(name, ui_events.STATIC_FOCUS_RECEIVED, function() self:OnNoteFocusReceived(k) end, self)
-		self:AddCallback(name, ui_events.STATIC_FOCUS_LOST, function() self:OnNoteFocusLost(k) end, self)
-		self:AddCallback(name, ui_events.WINDOW_LBUTTON_DOWN, function() self:OnNoteLButton(k) end, self)
-		self:AddCallback(name, ui_events.WINDOW_LBUTTON_DB_CLICK, function() self:OnNoteDbClick(k) end, self)
-		self.left_scroll_view_notes.statics[k] = static
-		
-		local remove_note_btn = self.xml:Init3tButton(list_item_path..":remove_note_btn", static)
-		name = "remove_note_btn"..k
-		self:Register(remove_note_btn, name)
-		self:AddCallback(name, ui_events.BUTTON_CLICKED, function() self:OnRemoveNoteClick(k) end, self)
-		self.left_scroll_view_notes.statics[k].remove_note_btn = remove_note_btn
-		remove_note_btn:Show(false)
-
-		local divider = self.xml:InitStatic(divider_path, self.left_scroll_view_notes)		
-	end
-end
-
-function UIPdaTabOptions:OnAddNoteClick()
-	local msg_box = ui_message_box.MessageBoxUserNoteWnd()
-	msg_box:InitAction(game.translate_string("st_add_note"), pda.add_note)
-	--log_news("add note")
-end
-
-function UIPdaTabOptions:OnNoteFocusReceived(i)
-	--log_news("OnNoteFocusReceived %s", i)
-	self.left_scroll_view_notes.statics[i].remove_note_btn:Show(true)
-	if not self.left_scroll_view_notes.statics[i].selected then
-		self.left_scroll_view_notes.statics[i]:SetTextColor(self.color.focused)
-	end	
-end
-
-function UIPdaTabOptions:OnNoteFocusLost(i)
-	--log_news("OnNoteFocusLost %s", i)
-	self.left_scroll_view_notes.statics[i].remove_note_btn:Show(false)
-	if not self.left_scroll_view_notes.statics[i].selected then
-		self.left_scroll_view_notes.statics[i]:SetTextColor(self.color.default)
-	end	
-end
-
-function UIPdaTabOptions:OnNoteLButton(i)
-	for k,v in pairs(self.left_scroll_view_notes.statics) do
-		v.selected = k == i
-		if (v.selected) then
-			v:SetTextColor(self.color.selected)
-		else
-			v:SetTextColor(self.color.default)
-		end
-	end
-	--log_news("OnNoteLButton %s", i)
-	local note = pda.get_notes()[i]
-
-	self.right_scroll_view_notes:Clear()
-	self.right_frame_line:GetTitleStatic():SetText(note.name)
-	
-	local list_item_path = "background_frame_right:right_scroll_view_notes:list_item"
-	local static = self.xml:InitStatic(list_item_path, self.right_scroll_view_notes)
-	self.left_scroll_view_notes.statics[i].note_text_static = static
-	self.xml:InitAutoStaticGroup(list_item_path..":auto_static", static)
-	static:SetText(note.text)
-end
-
-function UIPdaTabOptions:OnNoteDbClick(i)
-	-- log_news("OnNoteDbClick %s", i)
-	local note = pda.get_notes()[i]
-	local msg_box = ui_message_box.MessageBoxUserNoteWnd()
-	msg_box:SetEditText(note.name, note.text)
-	msg_box:InitAction(game.translate_string("st_edit_note"), pda.edit_note, i)	
-end
-
-function UIPdaTabOptions:OnRemoveNoteClick(i)
-	--log_news("OnRemoveNoteClick %s", i)
-	local note = pda.get_notes()[i]
-	local msg_box = ui_message_box.MessageBoxWnd("red")
-	local text = string.format("%s %s ?", game.translate_string("st_del_note"), note.name)
-	msg_box:InitAction(text, pda.remove_note, i)	
-end
-
-function UIPdaTabOptions:OnAddNote(i)
-	self:OnShow(true)
-end
-
-function UIPdaTabOptions:OnEditNote(i)
-	-- self:OnShow()
-	local note = pda.get_notes()[i]
-	self.right_frame_line:GetTitleStatic():SetText(note.name)
-	self.left_scroll_view_notes.statics[i]:SetText(string.format("[%s] %s", i, note.name))
-	self.left_scroll_view_notes.statics[i].note_text_static:SetText(note.text)
-end
-
-function UIPdaTabOptions:OnRemoveNote(i)
-	self:OnShow()
+	local list_item_path = "background_frame_left:left_scroll_view:list_item"
+	local divider_path = "background_frame_left:left_scroll_view:divider"
 end
 
 function UIPdaTabOptions:Update()

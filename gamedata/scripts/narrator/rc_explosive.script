@@ -76,7 +76,7 @@ function give_deploy_msg(item, explode_freq)
 		explode_freq,
 		game.translate_string("st_frequency_units")		
 	)
-	actor:give_game_news(news_text, "ui\\ui_iconstotal", Frect():set(747, 517, 83, 47), 0, 3000)
+	news_manager.give_game_news(news_text, "ui\\ui_iconstotal", Frect():set(747, 517, 83, 47), 0, 3000)
 	xr_sound.get_safe_sound_object(snd):play(actor, 0, sound_object.s2d)
 	local text = string.format("%s%s\\n%s %s %s", 
 		"%c[UI_orange]",

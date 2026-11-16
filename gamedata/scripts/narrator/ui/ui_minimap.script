@@ -216,16 +216,13 @@ function UIMiniMap:UpdateSpots()
 	local map_targets = {}
 	
 	local pda = actor_get_pda()
-	if not pda then
-	return end
-	local pda_radius = read_if_exists(sys_ini, "float", pda:section(), "radius", 50)
+	local scan_radius = pda and read_if_exists(sys_ini, "float", pda:section(), "radius", 50) or 50
 	
 	--//selected target
 	local tgt_id = ui_map_utils.get_show_target_id()
 	if tgt_id then
 		local tgt_pos, tgt_dist = ui_map_utils.get_selected_target_pos_dist()
 		if tgt_pos then
-			local add_selected_mark = false
 			for spot, data in pairs(map_spot_to_texture) do
 				if level.map_has_object_spot(tgt_id, spot) then
 					local marker_data = {
@@ -234,7 +231,7 @@ function UIMiniMap:UpdateSpots()
 						texture = data[1],
 						scale = data[2],
 						heading = data[3],
-						prior = 0,
+						prior = -2,
 						selected_target = true
 					}
 					if spot == "general_wounded_location" then
@@ -244,60 +241,25 @@ function UIMiniMap:UpdateSpots()
 						marker_data.color = level_changer_color
 					end
 					table.insert(map_targets, marker_data)
-					add_selected_mark = true
+					--additional selected map spot
+					local data = map_spot_to_texture["quest_pointer"]
+					local marker_data = {
+						pos = tgt_pos,
+						dist = tgt_dist,
+						texture = data[1],
+						scale = data[2],
+						heading = data[3],
+						prior = -1,
+						selected_mark = true
+					}
+					table.insert(map_targets, marker_data)
 				end
-			end
-			-- if not add_selected_mark then
-				-- local obj = level.object_by_id(tgt_id)
-				-- if obj and obj:clsid() == clsid.level_changer then
-					-- local data = map_spot_to_texture["level_changer"]
-					-- local marker_data = {
-						-- pos = tgt_pos,
-						-- dist = tgt_dist,
-						-- color = level_changer_color,
-						-- texture = data[1],
-						-- scale = data[2],
-						-- heading = data[3],
-						-- prior = 0,
-						-- selected_target = true
-					-- }
-					-- table.insert(map_targets, marker_data)					
-					-- add_selected_mark = true
-				-- end
-			-- end
-			if add_selected_mark then
-				--additional selected map spot
-				local data = map_spot_to_texture["quest_pointer"]
-				local marker_data = {
-					pos = tgt_pos,
-					dist = tgt_dist,
-					texture = data[1],
-					scale = data[2],
-					heading = data[3],
-					prior = 0,
-					selected_mark = true
-				}
-				table.insert(map_targets, marker_data)
 			end
 		end
 	end
 	
 	--//nearest objects
 	function perform_action(obj)
-		-- if obj:clsid() == clsid.level_changer and obj:id() ~= tgt_id then
-			-- local pos = obj:position()
-			-- local data = map_spot_to_texture["level_changer"]
-			-- local marker_data = {
-				-- pos = pos,
-				-- dist = distance_between(actor, obj),
-				-- color = level_changer_color,
-				-- texture = data[1],
-				-- scale = data[2],
-				-- heading = data[3],
-				-- prior = 0
-			-- }
-			-- table.insert(map_targets, marker_data)
-		-- end
 		if (obj:is_stalker() or obj:is_trader()) and obj:id() ~= tgt_id then
 			local pos = obj:position()
 			local alive = obj:alive()
@@ -334,7 +296,7 @@ function UIMiniMap:UpdateSpots()
 			end
 		end
 	end
-	level.iterate_nearest(self.actor_pos, pda_radius, perform_action)
+	level.iterate_nearest(self.actor_pos, scan_radius, perform_action)
 	
 	local function target_sort(a, b)
 		if a.prior ~= b.prior then
@@ -362,10 +324,13 @@ function UIMiniMap:UpdateSpots()
 		end
 		local spot_r = math.max(size.x, size.y) * 0.5
 		local ui_pos, in_bound = self:GetMapPos(v.pos, spot_r)
-		if in_bound or (v.selected_mark and self.selected_target_inbound) then
-			if v.selected_target then
-				self.selected_target_inbound = true
-			end
+		if v.selected_target and in_bound then
+			self.selected_target_inbound = true
+		end
+		if v.selected_mark and self.selected_target_inbound then
+			in_bound = true
+		end
+		if in_bound then
 			local obj_point = CUIStatic()
 			obj_point:SetAutoDelete(true)
 			obj_point:SetStretchTexture(true)
@@ -385,6 +350,15 @@ function UIMiniMap:UpdateSpots()
 				obj_point:EnableHeading(true)
 				obj_point:SetHeading(-self.h + math.rad(heading))
 			end
+			v.obj_point = obj_point
+			if v.selected_mark then
+				local target_st = map_targets[k-1].obj_point
+				if target_st then
+					local offset = ui_utils.GetOffset("center", target_st, obj_point)
+					offset:add(obj_point:GetWndPos())
+					target_st:SetWndPos(offset.x, offset.y)
+				end
+			end
 		end
 	end
 end
@@ -395,8 +369,6 @@ function UIMiniMap:UpdatePointer()
 	return end
 	local pos, dist = ui_map_utils.get_selected_target_pos_dist()
 	if not pos then
-	return end
-	if not actor_get_pda() or not actor_get_pda():is_power_on() then
 	return end
 	self.pointer:Show(true)
 	local heading = ui_map_utils.get_selected_target_heading(pos)

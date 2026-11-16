@@ -211,9 +211,9 @@ function on_save()
 	for k,v in pairs(task_info) do
 		task_processed[k] = {}
 		task_processed[k].status = v.status
-		task_processed[k].last_task_time = ctime_to_table(v.last_task_time)
+		task_processed[k].last_task_time = xr_vars.ctime_to_table(v.last_task_time)
 		task_processed[k].selected_target = (v.selected_target and v.status == "selected") and v.selected_target or nil
-		task_processed[k].give_task_time = ctime_to_table(v.give_task_time)
+		task_processed[k].give_task_time = xr_vars.ctime_to_table(v.give_task_time)
 	end
 	xr_vars.save_var("task_processed", task_processed)
 	--log3("~on_save task_processed %s", task_processed)
@@ -227,9 +227,9 @@ function on_load()
 	--log3("~on_load task_processed %s", task_processed)
 	for k,v in pairs (task_processed) do
 		task_info[k].status = v.status
-		task_info[k].last_task_time = table_to_ctime(v.last_task_time)
+		task_info[k].last_task_time = xr_vars.table_to_ctime(v.last_task_time)
 		task_info[k].selected_target = v.selected_target or nil
-		task_info[k].give_task_time = table_to_ctime(v.give_task_time)
+		task_info[k].give_task_time = xr_vars.table_to_ctime(v.give_task_time)
 	end
 	--//завантажуємо активні таски
 	active_task_by_type = xr_vars.load_var("active_task_by_type", active_task_by_type)
@@ -719,7 +719,7 @@ end
 
 function ShowPenaltyMsg(task_info)
 	local task_texture, task_rect = get_icon_info(task_info.name)
-	actor:give_game_news(GetPenaltyText(task_info), task_texture, task_rect, 0, 3000)
+	news_manager.give_game_news(GetPenaltyText(task_info), task_texture, task_rect, 0, 3000)
 end
 
 function GetRewardText(task_info)
@@ -976,7 +976,7 @@ function task_reward_remote(task_desc)
 	end
 	
 	local task_texture, task_rect = get_icon_info(task_desc.name)
-	actor:give_game_news(GetRewardText(task_desc), task_texture, task_rect, 0, 3000)
+	news_manager.give_game_news(GetRewardText(task_desc), task_texture, task_rect, 0, 3000)
 end
 --' Функция, в которой будет выдаваться вещевая награда за выполненные сторилайновые квесты
 function task_reward_storyline(task)

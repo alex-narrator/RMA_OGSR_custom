@@ -55,7 +55,7 @@ function add_to_list(item)
 	if restricted then
 		--log_news("~%s : item %s | id %s restricted to clean", script_name(), item:name(), item:id())
 	return end
-	items_to_remove[item:id()] = ctime_to_table(game.get_game_time())
+	items_to_remove[item:id()] = xr_vars.ctime_to_table(game.get_game_time())
 	--log_news("~%s : item %s | id %s droped and marked to clean", script_name(), item:name(), item:id())
 end
 
@@ -72,7 +72,7 @@ function on_first_update()
 	local sim = alife()
 	local game_time = game.get_game_time()
 	for id,drop_time in pairs(items_to_remove) do
-		local drop_ctime = table_to_ctime(drop_time)
+		local drop_ctime = xr_vars.table_to_ctime(drop_time)
 		if game_time:diffSec(drop_ctime) >= stay_after_drop_time_interval then
 			local sobj = sim:object(id)
 			if sobj and sobj.parent_id == MAX_U16 then

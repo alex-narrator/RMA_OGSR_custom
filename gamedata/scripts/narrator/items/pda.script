@@ -59,7 +59,7 @@ function on_save()
 		local entry = {
 			name = v.name,
 			text = v.text,
-			time = ctime_to_table(v.time)
+			time = xr_vars.ctime_to_table(v.time)
 		}
 		table.insert(saved_notes, entry)
 	end
@@ -80,7 +80,7 @@ function on_load()
 		local entry = {
 			name = v.name,
 			text = v.text,
-			time = table_to_ctime(v.time)
+			time = xr_vars.table_to_ctime(v.time)
 		}
 		table.insert(user_notes, entry)
 	end	

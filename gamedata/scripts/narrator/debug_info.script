@@ -9,6 +9,7 @@ function attach(sm)
 	--sm:subscribe({signal = "on_hit_monster", fun = this.on_hit})
 	--sm:subscribe({signal = "on_info_portion", fun = this.on_info_portion})
 	--sm:subscribe({signal = "on_task", fun = this.on_task})
+	--sm:subscribe({signal = "on_article", fun = this.on_article})
 	--sm:subscribe({signal = "on_take", fun = this.on_take})
 	sm:subscribe({signal = "on_key_press", fun = this.on_key_press})
 	--sm:subscribe({signal = "on_update_items_effect", fun = this.on_update_items_effect})
@@ -62,6 +63,10 @@ end
 
 function on_task(_task, _objective, _state)
 	log_news("~task %s | _objective %s | _state %s", _task:get_id(), _objective:get_idx(), _state)
+end
+
+function on_article(npc, group, name, article_type, text)
+	log_news("receive article group [%s], name [%s], article_type [%s], text [%s]", group, name, article_types[article_type], text)
 end
 
 function on_key_press(key, game_action)

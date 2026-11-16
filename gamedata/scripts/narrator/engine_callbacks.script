@@ -54,3 +54,17 @@ function on_game_save(save_name)
 	--log_news("~save_name %s", save_name)
 	sm:call("on_game_save", save_name)
 end
+
+function on_talk_answer_add(speaker_id, answer_text)
+	local speaker = level.object_by_id(speaker_id)
+	if not speaker then
+	return end
+	local name = game.translate_string(speaker:character_name())
+	local text = string.format("%s:\\n%s", name, answer_text)
+	local icon_texture = speaker:get_character_icon()
+	local rect = GetTextureRect(icon_texture)
+	local icon_rect = Frect():set(rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1)
+	-- log3("icon_texture [%s] icon rect [%s %s %s %s]", icon_texture, icon_rect.x1, icon_rect.y1, icon_rect.x2, icon_rect.y2)
+	news_manager.give_game_news(text, icon_texture, icon_rect)
+	-- log3("speaker_id [%s], answer_text [%s]", speaker_id, answer_text)
+end

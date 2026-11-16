@@ -116,7 +116,6 @@ function mob_remark:update(delta)
 	if not self.tip_sent then
 		self.tip_sent = true
 		if self.st.tip then
-			--actor:give_game_news(self.st.tip, "ui_icons_npc", 50, 0, 50, 50)
 			news_manager.send_tip(actor, self.st.tip)
 		end
 	end

@@ -157,10 +157,9 @@ function CompassOverlay:ShowFrontViewMarks(tgt_pos, tgt_dist)
 	local pda_radius = pda and read_if_exists(sys_ini, "float", pda:section(), "radius", 50) or 50
 	
 	--//selected target
+	local tgt_id = ui_map_utils.get_show_target_id()
 	if tgt_pos then
-		local tgt_id = ui_map_utils.get_show_target_id()
 		local pos = point_on_screen.compass_ui_projection(tgt_pos, scale_size.x, scale_size.y + params.vertical_mark_add, params.hide_quest_point_off_bound)
-		local add_selected_mark = false
 		for spot, data in pairs(map_spot_to_texture) do
 			if level.map_has_object_spot(tgt_id, spot) then
 				local marker_data = {
@@ -177,36 +176,17 @@ function CompassOverlay:ShowFrontViewMarks(tgt_pos, tgt_dist)
 					marker_data.color = level_changer_color
 				end				
 				table.insert(compass_targets, marker_data)
-				add_selected_mark = true
+				--additional selected map spot
+				local data = map_spot_to_texture["quest_pointer"]
+				local marker_data = {
+					pos = pos,
+					dist = tgt_dist,
+					texture = data[1],
+					scale = data[2],
+					prior = 0,
+				}
+				table.insert(compass_targets, marker_data)
 			end
-		end
-		-- if not add_selected_mark then
-			-- local obj = level.object_by_id(tgt_id)
-			-- if obj and obj:clsid() == clsid.level_changer then
-				-- local data = map_spot_to_texture["level_changer"]
-				-- local marker_data = {
-					-- pos = pos,
-					-- dist = tgt_dist,
-					-- color = level_changer_color,
-					-- texture = data[1],
-					-- scale = data[2],
-					-- prior = 0,
-				-- }
-				-- table.insert(compass_targets, marker_data)					
-				-- add_selected_mark = true
-			-- end
-		-- end
-		if add_selected_mark then
-			--additional selected map spot
-			local data = map_spot_to_texture["quest_pointer"]
-			local marker_data = {
-				pos = pos,
-				dist = tgt_dist,
-				texture = data[1],
-				scale = data[2],
-				prior = 0,
-			}
-			table.insert(compass_targets, marker_data)			
 		end
 	end
 	--//nearest objects

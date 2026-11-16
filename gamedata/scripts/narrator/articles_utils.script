@@ -1,0 +1,156 @@
+-- -*- mode: lua; coding: windows-1251-dos -*-
+
+local readed_articles = false
+
+function get_article_readed(article_id)
+	if not readed_articles then
+		readed_articles = xr_vars.load_var("readed_articles", {})
+	end
+	return readed_articles[article_id]
+end
+
+function set_article_readed(article_id)
+	if not readed_articles then
+		readed_articles = xr_vars.load_var("readed_articles", {})
+	end
+	readed_articles[article_id] = true
+	xr_vars.save_var("readed_articles", readed_articles)
+end
+
+function sort_translated(a, b)
+	return game.translate_string(a) < game.translate_string(b)
+end
+
+--//для ітерування назв розділів по алфавіту (назви технічних рядків, не перекладених через game.translate_string)
+function pairs_by_keys(t, f)
+    local a = {}
+    for n in pairs(t) do table.insert(a, n) end
+    table.sort(a, f)
+    local i = 0
+    local iter = function ()
+        i = i + 1
+        if a[i] == nil then return nil
+        else return a[i], t[a[i]]
+        end
+    end
+    return iter
+end
+
+function build_articles_tree(article_types)
+    local tree = {}
+    local articles = actor:get_articles()
+	
+    if type(article_types) ~= "table" then
+        article_types = { [article_types] = true }
+    end	
+    
+    for k, article_id in pairs(articles) do
+        if article_types[actor:get_article_type(article_id)] then
+            local group = split_string(actor:get_article_group(article_id), "/")
+            local current_level = tree
+            
+            -- Прапорець: чи стаття не прочитана
+            local is_unread = not get_article_readed(article_id)
+            
+            for i = 1, #group do
+                local folder_name = group[i]
+                
+                if i == #group then
+                    -- Фінальна папка (група статей)
+                    if not current_level[folder_name] then
+                        current_level[folder_name] = { is_folder = true, is_open = false, has_unread = false, nodes = {}, articles = {} }
+                    end
+                    table.insert(current_level[folder_name].articles, article_id)
+                    
+                    -- Якщо стаття всередині не прочитана, маркуємо цю папку
+                    if is_unread then
+                        current_level[folder_name].has_unread = true
+                    end
+                else
+                    -- Проміжна папка
+                    if not current_level[folder_name] then
+                        current_level[folder_name] = { is_folder = true, is_open = false, has_unread = false, nodes = {}, articles = {} }
+                    end
+                    
+                    if is_unread then
+                        current_level[folder_name].has_unread = true
+                    end
+                    
+                    current_level = current_level[folder_name].nodes
+                end
+            end
+        end
+    end
+    
+    -- Рекурсивно піднімаємо прапорець has_unread від нижніх папок до батьківських
+    local function update_unread_status(node_level)
+        local any_sub_unread = false
+        for _, content in pairs(node_level) do
+            if content.is_folder then
+                -- Спочатку перевіряємо глибші рівні
+                local child_unread = update_unread_status(content.nodes)
+                if child_unread or content.has_unread then
+                    content.has_unread = true
+                    any_sub_unread = true
+                end
+            end
+        end
+        return any_sub_unread
+    end
+    update_unread_status(tree)
+    
+    return tree
+end
+
+--//функція для UI-вікон
+function update_tree_unread_status(tree_level)
+    local any_folder_unread = false
+
+    for folder_key, folder_data in pairs(tree_level) do
+		folder_data.has_unread = false 
+        local current_folder_unread = false
+
+        -- 1. Перевіряємо власні статті цієї папки
+        for _, article_id in ipairs(folder_data.articles) do
+            if not articles_utils.get_article_readed(article_id) then
+                current_folder_unread = true
+            end
+        end
+
+        -- 2. Перевіряємо вкладені підпапки (рекурсивно)
+        if folder_data.nodes and next(folder_data.nodes) then
+            local sub_folder_unread = update_tree_unread_status(folder_data.nodes)
+            if sub_folder_unread then
+                current_folder_unread = true
+            end
+        end
+
+        -- Записуємо фінальний статус для цієї папки
+        folder_data.has_unread = current_folder_unread
+
+        if current_folder_unread then
+            any_folder_unread = true
+        end
+    end
+
+    return any_folder_unread
+end
+
+function find_article_section(section_name, tree)
+    -- Якщо на поточному рівні є папка з таким ім'ям, повертаємо її
+    if tree[section_name] and tree[section_name].is_folder then
+        return tree[section_name]
+    end
+    
+    -- Якщо на цьому рівні немає, шукаємо вглиб по вкладених нодах
+    for folder_name, content in pairs(tree) do
+        if content.is_folder and content.nodes then
+            local found = find_article_section(section_name, content.nodes)
+            if found then
+                return found -- Передаємо знайдену таблицю вгору по рекурсії
+            end
+        end
+    end
+    
+    return nil -- Якщо обійшли все дерево і не знайшли розділ
+end
