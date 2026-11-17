@@ -76,6 +76,8 @@ function PDAOverlay:InitControls()
 	local xml = CScriptXmlInit()
 	xml:ParseFile(OVERLAY_XML)
 	
+	xml:InitAutoStaticGroup("auto_static", self)
+	
 	self.xml = xml
 
 	--//date/time

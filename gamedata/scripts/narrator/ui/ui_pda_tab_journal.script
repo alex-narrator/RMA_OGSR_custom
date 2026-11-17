@@ -400,6 +400,7 @@ function UIPdaTabJournal:OnNoteLButton(i)
 	self.left_scroll_view.statics[i].note_text_static = static
 	self.xml:InitAutoStaticGroup(list_item_path..":auto_static", static)
 	static:SetText(note.text)
+	static:AdjustHeightToText()
 end
 
 function UIPdaTabJournal:OnNoteDbClick(i)
