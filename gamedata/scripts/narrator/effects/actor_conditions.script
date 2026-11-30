@@ -74,6 +74,9 @@ local groggy_eff_sect 				= read_if_exists(sys_ini, "string", cond_sect, "groggy
 local groggy_eff_id 				= 1002
 local groggy_eff_disable_time 		= nil
 
+local hit_eff_name 					= "effector_fire_hit_"
+local hit_eff_id 					= 1003
+
 local hit_sound
 local hit_sounds = {}
 for k, hit_type_name in pairs(get_hit_types()) do
@@ -431,6 +434,7 @@ end
 function on_actor_before_hit(object, hit)
 	if not actor:alive() then
 	return end
+	set_hit_effector(hit)
 	local sounds = hit_sounds[get_hit_type_name(hit.hit_type)]
 	if not sounds then
 	return end
@@ -472,6 +476,27 @@ function update_groggy_effect()
 		groggy_eff_disable_time = ttl
 		level.remove_complex_effector(groggy_eff_id)
 	end
+end
+
+local play_hit_effector = {
+	["fire_wound"] = true,
+	["wound_2"] = true,
+}
+local pi = math.pi
+
+function set_hit_effector(hit)
+	if not play_hit_effector[get_hit_type_name(hit.hit_type)] then
+	return end
+	local hit_dir = hit.dir
+	local hit_h = hit_dir:mul(-1):getH()
+	local cam_h = device().cam_dir:getH()
+	local heading = -cam_h + hit_h
+	local angle = (heading + pi / 8) % pi * 2
+	local sector = math.floor(angle / (pi / 4))
+	local eff_name = hit_eff_name..sector
+	local power = hit.power --* 0.1
+	level.add_complex_effector(eff_name, hit_eff_id, power)
+	-- log_news("play hit effect [%s] power [%s]", eff_name, power)
 end
 
 function on_death_actor()
