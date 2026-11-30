@@ -30,7 +30,7 @@ end
 
 function get_current_nvd()
 	for k, v in ipairs(nvd_slots) do
-		item = actor:item_in_slot(v)
+		local item = actor:item_in_slot(v)
 		if item and get_nvd_params(item:section()) and alife():object(item:id()).is_nvd_on ~= nil then
 			return item
 		end

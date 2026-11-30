@@ -1,5 +1,4 @@
 -- -*- mode: lua; coding: windows-1251-dos -*-
-local overlay = nil
 local OVERLAY_XML = "script_overlays\\ui_pda_overlay.xml"
 
 function attach(sm)
@@ -7,26 +6,43 @@ function attach(sm)
 	sm:subscribe({signal = "on_destroy",   	fun = this.destroy_window})
 end
 
+----------------------------------------------------------PDA TABS-------------------------------------------------------------------------
+local pda_tabs = {
+	[pda_tab.map]			= function() return ui_pda_tab_map.UIPdaTabMap() end,
+	[pda_tab.journal] 		= function() return ui_pda_tab_journal.UIPdaTabJournal() end,
+	[pda_tab.encyclopedia] 	= function() return ui_pda_tab_encyclopedia.UIPdaTabEncyclopedia() end,
+	[pda_tab.quests] 		= function() return ui_pda_tab_quests.UIPdaTabQuests() end,
+	[pda_tab.contacts] 		= function() return ui_pda_tab_contacts.UIPdaTabContacts() end,
+	[pda_tab.ranking] 		= function() return ui_pda_tab_ranking.UIPdaTabRanking() end,
+	[pda_tab.statistics] 	= function() return ui_pda_tab_statistics.UIPdaTabStatistics() end,
+	[pda_tab.work] 			= function() return ui_pda_tab_work.UIPdaTabWork() end,
+	[pda_tab.options] 		= function() return ui_pda_tab_options.UIPdaTabOptions() end,
+}
+
 local sm = ogsr_signals.get_mgr()
 
 local def_cursor_pos = vector2():set(UI_BASE_WIDTH * 0.5, UI_BASE_HEIGHT * 0.7)
+local hidden_cursor_pos = vector2():set(UI_BASE_WIDTH, UI_BASE_HEIGHT)
+
+_G.ui_pda_wnd = nil
 
 function create_window()
-	if not overlay then
-		overlay = PDAOverlay(level.get_pda_wnd():GetPdaWnd())
+	if not ui_pda_wnd then
+		_G.ui_pda_wnd = PDAOverlay(level.get_pda_wnd():GetPdaWnd())
 	end
 end
 
 function destroy_window()
-	if overlay then
-		overlay:DetachWnd()
-		overlay = nil
+	if ui_pda_wnd then
+		ui_pda_wnd:DetachWnd()
+		_G.ui_pda_wnd = nil
 	end
 end
 
 class "PDAOverlay" (CUIScriptWnd)
 
 function PDAOverlay:__init(owner) super()
+	owner:SetWindowName("pda_wnd")
 	self.owner = owner
 	self:InitControls()
 	self:Subscribe()
@@ -70,7 +86,6 @@ end
 function PDAOverlay:InitControls()
 	self.owner:AttachChild(self)
 	self:Init(0, 0, UI_BASE_WIDTH, UI_BASE_HEIGHT)
-	self:Enable(true)
 	self:Show(true)
 	
 	local xml = CScriptXmlInit()
@@ -79,10 +94,14 @@ function PDAOverlay:InitControls()
 	xml:InitAutoStaticGroup("auto_static", self)
 	
 	self.xml = xml
+	
+	self.background = xml:InitStatic("background", self)
+	
+	xml:InitAutoStaticGroup("auto_static", self)
 
 	--//date/time
 	self.date_time = xml:InitFrameLine("time_frame_line", self)
-	self.time = xml:InitStatic("time", self.date_time)	
+	self.time = xml:InitStatic("time", self.date_time)
 	self.date = xml:InitStatic("date", self.date_time)
 	self:Register(self.date, "date")
 	self:AddCallback("date", ui_events.WINDOW_LBUTTON_DOWN, self.ShowSkipTimer, self)
@@ -106,16 +125,25 @@ function PDAOverlay:InitControls()
 	if work_frame_area then
 		work_frame_area = split_string(work_frame_area, ",", true)
 		self.work_frame_area = {
-			x = {
-				min = work_frame_area[1],
-				max = work_frame_area[1] + work_frame_area[3]
-			},
-			y = {
-				min = work_frame_area[2],
-				max = work_frame_area[4] + work_frame_area[4]
-			}		
+			x = { min = work_frame_area[1], max = work_frame_area[1] + work_frame_area[3] },
+			y = { min = work_frame_area[2], max = work_frame_area[4] + work_frame_area[4] }
 		}
 	end
+	
+	self.buttons_frame_line = xml:InitFrameLine("buttons_frame_line", self.background)
+	
+	self.tab = xml:InitTab("tab", self.background)
+	self:Register(self.tab, "tab")
+	self:AddCallback("tab", ui_events.TAB_CHANGED, self.OnTabChange, self)	
+	
+	self.tabs = {}
+	for k,v in pairs(pda_tabs) do
+		local wnd = v()
+		self.tabs[k] = wnd
+		self.background:AttachChild(wnd)
+	end
+	
+	self:OnTabChange()
 end
 
 function PDAOverlay:Update()
@@ -182,11 +210,12 @@ function PDAOverlay:OnShow()
 		self.prev_active_slot = NO_ACTIVE_SLOT
 	end
 	self.active_detector = not not actor:active_device()
-	self.last_cursor_pos = def_cursor_pos
-	level.set_cursor_pos(self.last_cursor_pos)
-	if self.owner:GetActiveTabIdx() == MAX_U16 then
-		self.owner:SetActiveTabIdx(self.last_active_tab)
+	if not self.last_cursor_pos then
+		level.set_cursor_pos(hidden_cursor_pos)
+	else
+		level.set_cursor_pos(self.last_cursor_pos)
 	end
+	self.last_cursor_pos = def_cursor_pos
 end
 
 function PDAOverlay:OnHide()
@@ -201,7 +230,6 @@ function PDAOverlay:OnHide()
 			end
 		end
 	)
-	self.last_active_tab = self.owner:GetActiveTabIdx()
 end
 
 function PDAOverlay:OnZoomIn()
@@ -210,30 +238,33 @@ end
 
 function PDAOverlay:OnZoomOut()
 	self.last_cursor_pos = level.get_cursor_pos()
+	level.set_cursor_pos(hidden_cursor_pos)
 end
 
-----------------------------------------------------------CUSTOM PDA TABS-------------------------------------------------------------------------
-local custom_tabs = {
-	[pda_tab.journal] 		= { init_func = function() return ui_pda_tab_journal.UIPdaTabJournal() end },
-	[pda_tab.encyclopedia] 	= { init_func = function() return ui_pda_tab_encyclopedia.UIPdaTabEncyclopedia() end },
-	[pda_tab.quests] 		= { init_func = function() return ui_pda_tab_quests.UIPdaTabQuests() end },
-	[pda_tab.contacts] 		= { init_func = function() return ui_pda_tab_contacts.UIPdaTabContacts() end },
-	[pda_tab.ranking] 		= { init_func = function() return ui_pda_tab_ranking.UIPdaTabRanking() end },
-	[pda_tab.statistics] 	= { init_func = function() return ui_pda_tab_statistics.UIPdaTabStatistics() end },
-	[pda_tab.work] 			= { init_func = function() return ui_pda_tab_work.UIPdaTabWork() end },
-	[pda_tab.options] 		= { init_func = function() return ui_pda_tab_options.UIPdaTabOptions() end },
-}
+function PDAOverlay:OnTabChange()
+	local i = self.tab:GetActiveIndex()
+	for k,v in pairs(self.tabs) do
+		v:Show(k == i)
+		if v:IsShown() then
+			if v.OnShow then
+				v:OnShow()
+			end
+		end
+	end
+end
 
-function get_custom_tab(idx)
-	if not custom_tabs[idx] then
-		log_news("!PDA CUSTOM TAB [%s] IS NOT DESCRIBED IN [%s]", idx, script_name())
-	return end
-	if not custom_tabs[idx].wnd then
-		custom_tabs[idx].wnd = custom_tabs[idx].init_func()
-	end
-	if custom_tabs[idx].wnd.OnShow then
-		custom_tabs[idx].wnd:OnShow()
-	end
-	sm:call("on_pda_custom_tab", idx)
-	return custom_tabs[idx].wnd
+function PDAOverlay:GetActiveTabIdx()
+	return self.tab:GetActiveIndex()
+end
+
+function PDAOverlay:SetActiveTabIdx(idx)
+	self.tab:SetNewActiveTab(idx)
+end
+
+function PDAOverlay:GetActiveTabWnd()
+	return self.tabs[self.tab:GetActiveIndex()]
+end
+
+function PDAOverlay:GetTabWnd(idx)
+	return self.tabs[idx]
 end

@@ -1,75 +1,38 @@
 -- -*- mode: lua; coding: windows-1251-dos -*-
 local no_map_texture = "ui\\ui_nomap2"
-local no_map_rect = "-10000,-10000,10000,10000"
+local no_map_rect = vector4():set(-10000,-10000,10000,10000)
 local def_texture_size = vector2():set(1024, 1024)
-local size_3d_k = 0.00025
 
 local sm = ogsr_signals.get_mgr()
+local msm = map_spots_manager
+local sim = alife()
 
-local relation_color = {
-	[0] = GetARGB(255, 50, 255, 0),
-	[1] = GetARGB(255, 255, 200, 0),
-	[2] = GetARGB(255, 255, 0, 0),
-}
-local dead_color = GetARGB(255, 168, 168, 168)
-
-local level_changer_color = GetARGB(255, 10, 250, 250)
-
-local map_spot_to_texture = {
-	["default"] 					= {"ui_minimap_point", 0.35},
-	["crlc_big"] 					= {"ui_icons_newPDA_SmallBlue", 0.35},
-	["crlc_mdl"] 					= {"ui_icons_newPDA_SmallBlue", 0.35},
-	["crlc_small"] 					= {"ui_icons_newPDA_SmallBlue", 0.35},
-	["blue_location"] 				= {"ui_icons_mapPDA_persBig_e", 0.35},
-	["green_location"] 				= {"ui_icons_mapPDA_persBig_h", 0.35},
-	["red_location"] 				= {"ui_icons_mapPDA_mark_t", 0.35},
-	["quest_pointer"] 				= {"ui_map_selected", 0.3},
-	["eliminate_lager_location"] 	= {"ui_mapQuest_camp_destroy", 0.35},
-	["eliminate_lair_location"] 	= {"ui_mapQuest_lair_destroy", 0.35},
-	["defend_lager_location"] 		= {"ui_mapQuest_camp_defend", 0.35},
-	["artefact_location"] 			= {"ui_mapQuest_artefact", 0.35},
-	["kill_stalker_location"] 		= {"ui_mapQuest_stalker_destroy", 0.35},
-	["monster_part_location"] 		= {"ui_mapQuest_monster_find", 0.35},
-	["find_item_location"] 			= {"ui_mapQuest_item", 0.35},
-	["general_wounded_location"] 	= {"exclamation_mark", 0.35},
-	["treasure"] 					= {"ui_mapQuest_gold", 0.4},
-	["spot_trader_cop"] 			= {"ui_inGame2_PDA_icon_Stalker_Trader", 0.5},
-	["spot_stalker_cop"] 			= {"ui_inGame2_PDA_icon_Stalker_VIP", 0.5},
-	["spot_mechanic_cop"] 			= {"ui_inGame2_PDA_icon_Stalker_machanik", 0.5},
-	["spot_medic_cop"] 				= {"ui_inGame2_PDA_icon_Stalker_Medic", 0.5},
-	["spot_guide_cop"] 				= {"ui_inGame2_PDA_icon_Stalker_guide", 0.5},
-	["spot_storebox_cop"] 			= {"ui_inGame2_PDA_icon_Actor_Box", 0.5},
-	["spot_place_to_rest_cop"] 		= {"ui_inGame2_PDA_icon_Place_to_rest", 0.5},
-	["spot_treasure_cop"] 			= {"ui_inGame2_PDA_icon_secret", 0.5},
-	["spot_primary_cop"] 			= {"ui_inGame2_PDA_icon_Primary_mission", 0.5},
-	["spot_secondary_cop"] 			= {"ui_inGame2_PDA_icon_Secondary_mission", 0.5},
-	["personal_location"] 			= {"ui_icons_newPDA_markPersonal", 0.35},
-	["level_changer"] 				= {"ui_pda2_exit_point", 0.5},
-	["level_changer_up"] 			= {"ui_pda2_exit_point", 0.5, 1},
-	["level_changer_up_right"] 		= {"ui_pda2_exit_point", 0.5, -45},
-	["level_changer_right"] 		= {"ui_pda2_exit_point", 0.5, -90},
-	["level_changer_right_down"] 	= {"ui_pda2_exit_point", 0.5, -135},
-	["level_changer_down"] 			= {"ui_pda2_exit_point", 0.5, 180},
-	["level_changer_down_left"] 	= {"ui_pda2_exit_point", 0.5, 135},
-	["level_changer_left"] 			= {"ui_pda2_exit_point", 0.5, 90},
-	["level_changer_left_up"] 		= {"ui_pda2_exit_point", 0.5, 45},
-	["level_changer_up_down"] 		= {"ui_pda2_two_way_point", 0.5, 1},
-	["level_changer_left_right"] 	= {"ui_pda2_two_way_point", 0.5, 90},
-}
+local spot_static_name = "ui_minimap"
 
 class "UIMiniMap" (CUIScriptWnd)
 
 function UIMiniMap:__init(xml, owner, path, is_3d) super()
-	self.owner = owner
-	self.zoom = 1
 	self.is_3d = is_3d
 	self:InitLevelMap()
 	self:InitWnd(xml, owner, path)
+	self:Subscribe()
 	self:SetAutoDelete(true)
 end
 
 function UIMiniMap:__finalize()
 	--log_news("UIMiniMap:__finalize()")
+end
+
+function UIMiniMap:Subscribe()
+	if not self.subscribed then
+		self.subscribed = {
+			{signal = "on_spot_add", self = self, fun = self.AddSpot},
+			{signal = "on_spot_remove", self = self, fun = self.RemoveSpot},
+		}
+		for _, s in ipairs( self.subscribed ) do
+			sm:subscribe( s )
+		end
+	end
 end
 
 function UIMiniMap:DetachWnd()
@@ -79,17 +42,13 @@ end
 function UIMiniMap:InitLevelMap()
 	local level_name = level.name()
 	ASSERT(game_ini:section_exist(level_name), "UIMiniMap: section for level [%s] not found in game_maps_single.ltx", level_name or "NIL")
-	local rect = split_string(read_if_exists(game_ini, "string", level_name, "bound_rect", no_map_rect), ",", true)
-	self.bound_rect = {}
-	self.bound_rect.l = rect[1]
-	self.bound_rect.b = rect[2]
-	self.bound_rect.r = rect[3]
-	self.bound_rect.t = rect[4]
-	self.bound_rect.width = self.bound_rect.r - self.bound_rect.l
-	self.bound_rect.height = self.bound_rect.t - self.bound_rect.b
+	self.bound_rect = read_if_exists(game_ini, "vector4", level_name, "bound_rect", no_map_rect)
+	self.bound_rect.width = self.bound_rect.z - self.bound_rect.x
+	self.bound_rect.height = self.bound_rect.w - self.bound_rect.y
 	self.map_texture = read_if_exists(game_ini, "string", level_name, "texture", no_map_texture)
 	self.texture_size = read_if_exists(game_ini, "vector2", level_name, "texture_size", def_texture_size)
 	-- log_news("map texture [%s] bound_rect w [%s] h [%s]", self.map_texture, self.bound_rectvwidth, self.bound_rect.height)
+	self.current_level_id = sim:level_id(level_name)
 end
 
 function UIMiniMap:InitWnd(xml, owner, path)
@@ -130,6 +89,7 @@ function UIMiniMap:InitWnd(xml, owner, path)
 	self.map_area.size = size
 	local offset = ui_utils.GetOffset("center", self.map_area, self.map)
 	self.map_area:SetWndPos(offset.x, offset.y)
+	self.map_area.center = vector2():set(size * 0.5, size * 0.5)
 	
 	-- log_news("minimap size width [%s] height [%s]", self.map_area:GetWidth(), self.map_area:GetHeight())
 	
@@ -143,13 +103,11 @@ function UIMiniMap:InitWnd(xml, owner, path)
 	local zoom_1x_width = self.zoom_1x_radius * 2
 	self.map_size = zoom_1x_width * scale_factor
 	
-	local zoom_params = {}
-	zoom_params.cur_zoom = xml:ReadAttribFlt(root..":map", "def_zoom", 1)
-	zoom_params.min_zoom = xml:ReadAttribFlt(root..":map", "min_zoom", 1)
-	zoom_params.max_zoom = xml:ReadAttribFlt(root..":map", "max_zoom", 1)
-	zoom_params.zoom_step = xml:ReadAttribFlt(root..":map", "zoom_step", 1)
-	self.zoom_params = zoom_params
-	self:SetZoom(zoom_params.cur_zoom)
+	self.zoom = xml:ReadAttribFlt(root..":map", "def_zoom", 1)
+	self.min_zoom = xml:ReadAttribFlt(root..":map", "min_zoom", 1)
+	self.max_zoom = xml:ReadAttribFlt(root..":map", "max_zoom", 1)
+	self.zoom_step = xml:ReadAttribFlt(root..":map", "zoom_step", 1)
+	self:SetZoom(self.zoom)
 	
 	self.center = xml:InitStatic(root..":center", self.map)
 	local offset = ui_utils.GetOffset("center", self.center, self.map)
@@ -161,11 +119,41 @@ function UIMiniMap:InitWnd(xml, owner, path)
 	offset:add(self.map:GetWndPos())
 	self.compass:SetWndPos(offset.x, offset.y)
 	
-	self.pointer = xml:InitStatic(root..":pointer", self.minimap_back)
-	self.pointer:EnableHeading(true)
-	local offset = ui_utils.GetOffset("center", self.pointer, self.map)
-	offset:add(self.map:GetWndPos())
-	self.pointer:SetWndPos(offset.x, offset.y)	
+	self:FillSpots()
+	
+	self.selected_target_spot = ui_map_utils.get_minimap_spot_static("selected_target", self.map_area, self.is_3d)
+	self.selected_target_pointer = ui_map_utils.get_minimap_spot_static("target_pointer", self.map_area, self.is_3d)	
+end
+
+function UIMiniMap:FillSpots()
+	for k,v in ipairs (msm.get_spots()) do
+		self:AddSpot(v, k)
+	end
+end
+
+function UIMiniMap:AddSpot(spot, spot_id)
+	local static = ui_map_utils.get_minimap_spot_static(spot.name, self.map_area, self.is_3d)
+	if not static then
+	return end
+	local static_name = self.is_3d and spot_static_name.."_3d" or spot_static_name
+	if not spot.static then
+		spot.static = {}
+	end
+	spot.static[static_name] = static
+	if static.scale then
+		static.original_size = vector2():set(static:GetWidth(), static:GetHeight())
+	end
+	-- log_news("~UIMiniMap:AddSpot %s %s", spot.name, spot.text)
+end
+
+function UIMiniMap:RemoveSpot(spot, spot_id)
+	local static_name = self.is_3d and spot_static_name.."_3d" or spot_static_name
+	local static = spot.static[static_name]
+	if not static then
+	return end	
+	self.map_area:DetachChild(static)
+	static = nil
+	-- log_news("~UIMiniMap:RemoveSpot %s %s", spot.name, spot.text)
 end
 
 function UIMiniMap:Update()
@@ -174,7 +162,6 @@ function UIMiniMap:Update()
 	self.h = device().cam_dir:getH()
 	self:UpdateMap()
 	self:UpdateSpots()
-	self:UpdatePointer()
 end
 
 function UIMiniMap:UpdateMap()
@@ -183,11 +170,11 @@ function UIMiniMap:UpdateMap()
 	local ppm = vector2():set(texture_size.x / self.bound_rect.width, texture_size.y / self.bound_rect.height)
 	
 	local actor_pos = vector2():set(self.actor_pos.x, self.actor_pos.z)
-	actor_pos.x = math.clamp(actor_pos.x, self.bound_rect.l, self.bound_rect.r)
-	actor_pos.y = math.clamp(actor_pos.y, self.bound_rect.b, self.bound_rect.t)
+	actor_pos.x = math.clamp(actor_pos.x, self.bound_rect.x, self.bound_rect.z)
+	actor_pos.y = math.clamp(actor_pos.y, self.bound_rect.y, self.bound_rect.w)
 	
     -- 1. Розрахунок позиції актора у відсотках від загального розміру карти (0.0 - 1.0)
-	local rel_pos = vector2():set((actor_pos.x - self.bound_rect.l) / self.bound_rect.width, (self.bound_rect.t - actor_pos.y) / self.bound_rect.height)
+	local rel_pos = vector2():set((actor_pos.x - self.bound_rect.x) / self.bound_rect.width, (self.bound_rect.w - actor_pos.y) / self.bound_rect.height)
 	-- log_news("map_pos %s %s", map_pos.x, map_pos.y)
 	
     -- 2. Переводимо координату гравця в пікселі на оригінальній текстурі
@@ -212,167 +199,56 @@ function UIMiniMap:UpdateMap()
 end
 
 function UIMiniMap:UpdateSpots()
-	self.map_area:DetachAll()
-	local map_targets = {}
-	
-	local pda = actor_get_pda()
-	local scan_radius = pda and read_if_exists(sys_ini, "float", pda:section(), "radius", 50) or 50
-	
-	--//selected target
-	local tgt_id = ui_map_utils.get_show_target_id()
-	if tgt_id then
-		local tgt_pos, tgt_dist = ui_map_utils.get_selected_target_pos_dist()
-		if tgt_pos then
-			for spot, data in pairs(map_spot_to_texture) do
-				if level.map_has_object_spot(tgt_id, spot) then
-					local marker_data = {
-						pos = tgt_pos,
-						dist = tgt_dist,
-						texture = data[1],
-						scale = data[2],
-						heading = data[3],
-						prior = -2,
-						selected_target = true
-					}
-					if spot == "general_wounded_location" then
-						marker_data.color = relation_color[2]
+	local static_name = self.is_3d and spot_static_name.."_3d" or spot_static_name
+	local map_heading = self.map_area:GetHeading()
+	for id, spot in pairs(msm.get_spots()) do
+		local static = spot.static[static_name]
+		if static then
+			static:Show(false)
+			if not spot.hide_spot then
+				local pos, level_id
+				if spot.object_id then
+					local sobj = sim:object(spot.object_id)
+					pos = sobj.position
+					level_id = sobj.level_id
+				else
+					pos = spot.pos
+					level_id = spot.level_id
+				end
+				if level_id == self.current_level_id then
+					if static.scale then
+						static:SetWndSize(static.original_size.x * self.zoom, static.original_size.y * self.zoom)
+					end				
+					local spot_r = math.max(static:GetWidth(), static:GetHeight()) * 0.5
+					local ui_pos, in_bound = self:GetMapPos(pos, spot_r * 0.75)
+					if in_bound then
+						static:Show(true)
+						static:SetWndPos(ui_pos.x, ui_pos.y)
+						if static:GetConstHeading() then
+							static:SetHeading(map_heading + static:GetOriginalHeading())
+						end
 					end
-					if string.find(spot, "level_changer") then
-						marker_data.color = level_changer_color
-					end
-					table.insert(map_targets, marker_data)
-					--additional selected map spot
-					local data = map_spot_to_texture["quest_pointer"]
-					local marker_data = {
-						pos = tgt_pos,
-						dist = tgt_dist,
-						texture = data[1],
-						scale = data[2],
-						heading = data[3],
-						prior = -1,
-						selected_mark = true
-					}
-					table.insert(map_targets, marker_data)
 				end
 			end
 		end
 	end
 	
-	--//nearest objects
-	function perform_action(obj)
-		if (obj:is_stalker() or obj:is_trader()) and obj:id() ~= tgt_id then
-			local pos = obj:position()
-			local alive = obj:alive()
-			local is_enemy = obj:is_relation_enemy(actor)
-			local marker_data = {
-				pos = pos,
-				dist = distance_between(actor, obj),
-				color = alive and relation_color[obj:relation(actor)] or dead_color,
-				prior = alive and (is_enemy and 2 or 1) or 0,
-			}
-			local hidden = (is_enemy and obj:alive() and not actor:see(obj)) or not alife():object(obj:id()):visible_for_map()
-			if not hidden then
-				table.insert(map_targets, marker_data)
-			end
-		end
-		for spot, data in pairs(map_spot_to_texture) do
-			if level.map_has_object_spot(obj:id(), spot) and obj:id() ~= tgt_id then
-				local pos = obj:position()
-				local marker_data = {
-					pos = pos,
-					dist = distance_between(actor, obj),
-					texture = data[1],
-					scale = data[2],
-					heading = data[3],
-					prior = 0
-				}
-				if spot == "general_wounded_location" then
-					marker_data.color = relation_color[2]
-				end
-				if string.find(spot, "level_changer") then
-					marker_data.color = level_changer_color
-				end				
-				table.insert(map_targets, marker_data)
-			end
-		end
-	end
-	level.iterate_nearest(self.actor_pos, scan_radius, perform_action)
-	
-	local function target_sort(a, b)
-		if a.prior ~= b.prior then
-			return a.prior < b.prior
-		end
-		return a.dist > b.dist
-	end
-	table.sort( map_targets, target_sort )
-
-	self.selected_target_inbound = false
-
-	for k, v in ipairs(map_targets) do
-		local def_data = map_spot_to_texture["default"]
-		local texture = v.texture or def_data[1]
-		local rect = GetTextureRect(texture)
-		local size = vector2():set(rect.x2 - rect.x1, rect.y2 - rect.y1)
-		local scale = v.scale or def_data[2]
-		size:mul(scale)
-		if self.is_3d then
-			size:mul(size_3d_k)
-		end
-		local heading = v.heading or def_data[3]
-		if not heading and not self.is_3d then
-			size.x = size.x * get_current_kx()
-		end
-		local spot_r = math.max(size.x, size.y) * 0.5
-		local ui_pos, in_bound = self:GetMapPos(v.pos, spot_r)
-		if v.selected_target and in_bound then
-			self.selected_target_inbound = true
-		end
-		if v.selected_mark and self.selected_target_inbound then
-			in_bound = true
-		end
+	self.selected_target_spot:Show(false)
+	self.selected_target_pointer:Show(false)
+	local selected_target = ui_map_utils.get_selected_target()
+	if selected_target then
+		local spot_r = math.max(self.selected_target_spot:GetWidth(), self.selected_target_spot:GetHeight()) * 0.5
+		local ui_pos, in_bound = self:GetMapPos(selected_target.position, spot_r * 0.75)
 		if in_bound then
-			local obj_point = CUIStatic()
-			obj_point:SetAutoDelete(true)
-			obj_point:SetStretchTexture(true)
-			self.map_area:AttachChild(obj_point)
-			if self.is_3d then
-				obj_point:InitTextureEx(texture, "hud\\p3d")
-			else
-				obj_point:InitTexture(texture)
-			end
-			obj_point:SetWidth(size.x)
-			obj_point:SetHeight(size.y)
-			if v.color then
-				obj_point:SetColor(v.color)
-			end
-			obj_point:SetWndPos(ui_pos.x - size.x * 0.5, ui_pos.y - size.y * 0.5)
-			if heading then
-				obj_point:EnableHeading(true)
-				obj_point:SetHeading(-self.h + math.rad(heading))
-			end
-			v.obj_point = obj_point
-			if v.selected_mark then
-				local target_st = map_targets[k-1].obj_point
-				if target_st then
-					local offset = ui_utils.GetOffset("center", target_st, obj_point)
-					offset:add(obj_point:GetWndPos())
-					target_st:SetWndPos(offset.x, offset.y)
-				end
-			end
+			self.selected_target_spot:Show(true)
+			self.selected_target_spot:SetWndPos(ui_pos.x, ui_pos.y)
+		else
+			self.selected_target_pointer:Show(true)
+			self.selected_target_pointer:SetWndPos(ui_pos.x, ui_pos.y)
+			local heading = ui_map_utils.get_selected_target_heading(selected_target.position)
+			self.selected_target_pointer:SetHeading(heading)
 		end
 	end
-end
-
-function UIMiniMap:UpdatePointer()
-	self.pointer:Show(false)
-	if self.selected_target_inbound then
-	return end
-	local pos, dist = ui_map_utils.get_selected_target_pos_dist()
-	if not pos then
-	return end
-	self.pointer:Show(true)
-	local heading = ui_map_utils.get_selected_target_heading(pos)
-	self.pointer:SetHeading(heading)	
 end
 
 function UIMiniMap:GetMapPos(obj_pos, spot_radius)
@@ -441,14 +317,12 @@ function UIMiniMap:SetZoom(zoom)
 	self.zoom = zoom
 end
 
-function UIMiniMap:IncZoom()
-	local zp = self.zoom_params
-	zp.cur_zoom = math.clamp(zp.cur_zoom + zp.zoom_step, zp.min_zoom, zp.max_zoom)
-	self:SetZoom(zp.cur_zoom)
+function UIMiniMap:ZoomIn()
+	self.zoom = math.clamp(self.zoom + self.zoom_step, self.min_zoom, self.max_zoom)
+	self:SetZoom(self.zoom)
 end
 
-function UIMiniMap:DecZoom()
-	local zp = self.zoom_params
-	zp.cur_zoom = math.clamp(zp.cur_zoom - zp.zoom_step, zp.min_zoom, zp.max_zoom)
-	self:SetZoom(zp.cur_zoom)
+function UIMiniMap:ZoomOut()
+	self.zoom = math.clamp(self.zoom - self.zoom_step, self.min_zoom, self.max_zoom)
+	self:SetZoom(self.zoom)
 end

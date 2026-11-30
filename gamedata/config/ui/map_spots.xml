@@ -13,10 +13,10 @@
 #include "ui\map_spots_lchangers.xml"
 
 
-	<quest_pointer x="0" y="0" width="11" height="24" heading="1" alignment="c"> 
+	<quest_pointer x="0" y="0" width="8" height="18" heading="1" stretch="1" alignment="c"> 
 		<texture x="607" y="65" width="11" height="24" r="250" g="250" b="250">ui\ui_hud</texture>
 	</quest_pointer>
-	<combat_pointer x="0" y="0" width="11" height="24" heading="1" alignment="c"> 
+	<combat_pointer x="0" y="0" width="11" height="24" heading="1" stretch="1" alignment="c"> 
 		<texture x="607" y="65" width="11" height="24" r="250" g="0" b="0">ui\ui_hud</texture>
 	</combat_pointer>
 	
@@ -97,7 +97,7 @@
 		<level_map spot="red_location_exclamation_spot" pointer="quest_pointer"/>
 		<mini_map  spot="red_location_exclamation_spot" pointer="quest_pointer"/>
 	</red_location_exclamation>
-	<red_location_exclamation_spot x="0" y="0" width="22" height="22" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="1">
+	<red_location_exclamation_spot x="0" y="0" width="22" height="22" stretch="1" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="0">
 		<!-- <texture x="224" y="64" width="32" height="32">ui\ui_icons_map</texture> -->
 		<texture r="255" g="0" b="0">exclamation_mark</texture>
 	</red_location_exclamation_spot>	
@@ -211,11 +211,11 @@
 		<level_map spot="user_level_spot" pointer="quest_pointer"></level_map>
 		<mini_map spot="user_mini_spot" pointer="quest_pointer"></mini_map>
 	</user>
-	<user_level_spot x="0" y="0" width="32" height="32" alignment="c">
+	<user_level_spot x="0" y="0" width="32" height="32" alignment="c" stretch="1">
 	   <!-- <texture x="493" y="968" width="32" height="32">ui\ui_common</texture> -->
 	   <texture>yellow_flag</texture>
 	</user_level_spot>
-	<user_mini_spot x="0" y="0" width="11" height="11" alignment="c">
+	<user_mini_spot x="0" y="0" width="11" height="11" alignment="c" stretch="1">
 	   <!-- <texture x="504" y="1000" width="11" height="11">ui\ui_common</texture> -->
 	   <texture>yellow_flag</texture>
 	</user_mini_spot>
@@ -232,20 +232,36 @@
 		<level_map spot="actor_level_spot_p"></level_map>
 	</actor_location_p>
 
-	<actor_level_spot x="0" y="0" width="40" height="40" alignment="c">
+	<actor_level_spot x="0" y="0" width="40" height="40" alignment="c" stretch="1">
 		<texture x="730" y="394" width="60" height="60">ui\ui_common</texture>
 	</actor_level_spot>
 	
 	<actor_level_spot_p x="0" y="0" width="40" height="40" heading="1" alignment="c" stretch="1">
 		<texture x="794" y="394" width="60" height="60">ui\ui_common</texture>
 	</actor_level_spot_p>
+	
+	<actor_location_pointer>
+		<level_map spot="actor_level_spot_arrow"/>
+	</actor_location_pointer>	
+	<actor_level_spot_arrow x="0" y="0" width="15" height="15" heading="1" alignment="c" stretch="1">
+		<texture r="0" g="255" b="255">ui_pointer_mark</texture>
+	</actor_level_spot_arrow>
+	
+	<selected_target>
+		<level_map spot="level_map_spot_border"/>
+		<mini_map spot="mini_map_spot_border"/>
+	</selected_target>
 
+	<target_pointer>
+		<level_map spot="quest_pointer"/>
+		<mini_map spot="quest_pointer"/>
+	</target_pointer>
 	
 	<general_wounded_location hint="general_wounded">
 		<level_map spot="general_wounded_spot" pointer="quest_pointer"/>
 		<mini_map  spot="general_wounded_spot" pointer="quest_pointer"/>
 	</general_wounded_location>
-	<general_wounded_spot x="0" y="0" width="22" height="22" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="1">
+	<general_wounded_spot x="0" y="0" width="22" height="22" alignment="c" stretch="1" xform_anim="map_spot_new_xform" xform_anim_cyclic="1">
 		<!-- <texture x="224" y="64" width="32" height="32">ui\ui_icons_map</texture> -->
 		<texture r="255" g="0" b="0">exclamation_mark</texture>
 	</general_wounded_spot>

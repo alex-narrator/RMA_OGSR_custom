@@ -6,7 +6,7 @@
 --"trade"
 --"repair"
 
-_G.actor_menu = nil
+_G.actor_menu = false
 local OVERLAY_XML = "script_overlays\\ui_actor_menu_overlay.xml"
 local sm = ogsr_signals.get_mgr()
 
@@ -36,7 +36,7 @@ end
 function destroy_window()
 	if actor_menu then
 		actor_menu:DetachWnd()
-		_G.actor_menu = nil
+		_G.actor_menu = false
 	end
 end
 

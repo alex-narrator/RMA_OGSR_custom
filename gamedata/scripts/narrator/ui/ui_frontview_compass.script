@@ -1,16 +1,11 @@
 -- -*- mode: lua; coding: windows-1251-dos -*-
 local OVERLAY_XML = "script_overlays\\ui_frontview_compass_overlay.xml"
 
-local relation_color = {
-	[0] = GetARGB(255, 50, 255, 0),
-	[1] = GetARGB(255, 255, 200, 0),
-	[2] = GetARGB(255, 255, 0, 0),
-}
-local dead_color = GetARGB(255, 168, 168, 168)
+local sm = ogsr_signals.get_mgr()
+local msm = map_spots_manager
+local sim = alife()
 
-local level_changer_color = GetARGB(255, 10, 250, 250)
-
-local default_spot_scale = 0.5
+local spot_static_name = "ui_compass"
 
 local directions = {
 	[0] = "N",
@@ -24,57 +19,30 @@ local directions = {
 	[360] = "N",
 }
 
-local map_spot_to_texture = {
-	["crlc_big"] 					= {"ui_icons_newPDA_SmallBlue", 0.5},
-	["crlc_mdl"] 					= {"ui_icons_newPDA_SmallBlue", 0.5},
-	["crlc_small"] 					= {"ui_icons_newPDA_SmallBlue", 0.5},
-	["blue_location"] 				= {"ui_icons_mapPDA_persBig_e", 0.5},
-	["green_location"] 				= {"ui_icons_mapPDA_persBig_h", 0.5},
-	["red_location"] 				= {"ui_icons_mapPDA_mark_t", 0.5},
-	["quest_pointer"] 				= {"ui_map_selected", 0.4},
-	["eliminate_lager_location"] 	= {"ui_mapQuest_camp_destroy", 0.5},
-	["eliminate_lair_location"] 	= {"ui_mapQuest_lair_destroy", 0.5},
-	["defend_lager_location"] 		= {"ui_mapQuest_camp_defend", 0.5},
-	["artefact_location"] 			= {"ui_mapQuest_artefact", 0.5},
-	["kill_stalker_location"] 		= {"ui_mapQuest_stalker_destroy", 0.5},
-	["monster_part_location"] 		= {"ui_mapQuest_monster_find", 0.5},
-	["find_item_location"] 			= {"ui_mapQuest_item", 0.5},
-	["general_wounded_location"] 	= {"exclamation_mark", 0.5},
-	["treasure"] 					= {"ui_mapQuest_gold", 0.5},
-	["spot_trader_cop"] 			= {"ui_inGame2_PDA_icon_Stalker_Trader", 0.7},
-	["spot_stalker_cop"] 			= {"ui_inGame2_PDA_icon_Stalker_VIP", 0.7},
-	["spot_mechanic_cop"] 			= {"ui_inGame2_PDA_icon_Stalker_machanik", 0.7},
-	["spot_medic_cop"] 				= {"ui_inGame2_PDA_icon_Stalker_Medic", 0.7},
-	["spot_guide_cop"] 				= {"ui_inGame2_PDA_icon_Stalker_guide", 0.7},
-	["spot_storebox_cop"] 			= {"ui_inGame2_PDA_icon_Actor_Box", 0.7},
-	["spot_place_to_rest_cop"] 		= {"ui_inGame2_PDA_icon_Place_to_rest", 0.7},
-	["spot_treasure_cop"] 			= {"ui_inGame2_PDA_icon_secret", 0.7},
-	["spot_primary_cop"] 			= {"ui_inGame2_PDA_icon_Primary_mission", 0.7},
-	["spot_secondary_cop"] 			= {"ui_inGame2_PDA_icon_Secondary_mission", 0.7},
-	["personal_location"] 			= {"ui_icons_newPDA_markPersonal", 0.5},
-	["level_changer"] 				= {"ui_pda2_exit_point", 0.7},
-	["level_changer_up"] 			= {"ui_pda2_exit_point", 0.7},
-	["level_changer_up_right"] 		= {"ui_pda2_exit_point", 0.7},
-	["level_changer_right"] 		= {"ui_pda2_exit_point", 0.7},
-	["level_changer_right_down"] 	= {"ui_pda2_exit_point", 0.7},
-	["level_changer_down"] 			= {"ui_pda2_exit_point", 0.7},
-	["level_changer_down_left"] 	= {"ui_pda2_exit_point", 0.7},
-	["level_changer_left"] 			= {"ui_pda2_exit_point", 0.7},
-	["level_changer_left_up"] 		= {"ui_pda2_exit_point", 0.7},
-	["level_changer_up_down"] 		= {"ui_pda2_two_way_point", 0.7},
-	["level_changer_left_right"] 	= {"ui_pda2_two_way_point", 0.7},
-}
-
 class "CompassOverlay" (CUIScriptWnd)
 
 function CompassOverlay:__init(owner) super()
 	self.owner = owner
+	self.current_level_id = sim:level_id(level.name())
 	self:InitControls()
+	self:Subscribe()
 	self:SetAutoDelete(true)
 end
 
 function CompassOverlay:__finalize()
 	--log_news("CompassOverlay:__finalize()")
+end
+
+function CompassOverlay:Subscribe()
+	if not self.subscribed then
+		self.subscribed = {
+			{signal = "on_spot_add", self = self, fun = self.AddSpot},
+			{signal = "on_spot_remove", self = self, fun = self.RemoveSpot},
+		}
+		for _, s in ipairs( self.subscribed ) do
+			sm:subscribe( s )
+		end
+	end
 end
 
 function CompassOverlay:DetachWnd()
@@ -108,8 +76,10 @@ function CompassOverlay:InitControls()
 	compass_params.hide_point_off_bound = xml:ReadAttribInt(root, "hide_point_off_bound", 1) > 0 and true or false
 	compass_params.hide_quest_point_off_bound = xml:ReadAttribInt(root, "hide_quest_point_off_bound", 1) > 0 and true or false
 	
-	compass_params.default_spot_texture = xml:ReadAttrib(root, "default_spot_texture", "ui_minimap_point")
-	compass_params.default_spot_scale = xml:ReadAttribFlt(root, "default_spot_scale", 0.5)
+	compass_params.spot_scale = xml:ReadAttribFlt(root, "spot_scale", 1)
+	
+	compass_params.use_minimap_spots = xml:ReadAttribInt(root, "use_minimap_spots", 1) > 0 and true or false
+	compass_params.show_user_spots = xml:ReadAttribInt(root, "show_user_spots", 1) > 0 and true or false
 	
 	self.compass_modern.params = compass_params
     self.compass_modern_scale = xml:InitStatic(root..":scale", self.compass_modern)
@@ -118,6 +88,36 @@ function CompassOverlay:InitControls()
 	
 	self.compass_modern_line_vertical_l = xml:InitStatic(root..":line_vertical_l", self.compass_modern)
 	self.compass_modern_line_vertical_r = xml:InitStatic(root..":line_vertical_r", self.compass_modern)
+	
+	self:FillSpots()
+	
+	self.selected_target_spot = ui_map_utils.get_spot_static("selected_target", self.compass_modern_scale, compass_params.use_minimap_spots)
+end
+
+function CompassOverlay:FillSpots()
+	for k,v in ipairs (msm.get_spots()) do
+		self:AddSpot(v, k)
+	end
+end
+
+function CompassOverlay:AddSpot(spot, spot_id)
+	local static = ui_map_utils.get_spot_static(spot.name, self.compass_modern_scale, self.compass_modern.params.use_minimap_spots)
+	if not static then
+	return end
+	if not spot.static then
+		spot.static = {}
+	end
+	spot.static[spot_static_name] = static
+	static:SetWidth(static:GetWidth() * self.compass_modern.params.spot_scale)
+	static:SetHeight(static:GetHeight() * self.compass_modern.params.spot_scale)	
+end
+
+function CompassOverlay:RemoveSpot(spot, spot_id)
+	local static = spot.static[spot_static_name]
+	if not static then
+	return end	
+	self.compass_modern_scale:DetachChild(static)
+	static = nil
 end
 
 function CompassOverlay:Update()
@@ -136,19 +136,16 @@ function CompassOverlay:Update()
     local height = params.scale_texture_h 															--//Frect y2
     self.compass_modern_scale:SetOriginalRect(x, y, width, height)
 	
-	local tgt_pos, tgt_dist = ui_map_utils.get_selected_target_pos_dist()	
+	local tgt_pos, tgt_dist = ui_map_utils.get_selected_target_pos_dist()
 	local text = tgt_dist and string.format("%.f %s", tgt_dist, game.translate_string("st_m")) or ""
 	self.compass_modern_line:SetText(text)
 	local show_angle = math.round(angle)
 	text = string.format("[%s]", directions[show_angle] or show_angle)
 	self.compass_modern_line_2:SetText(text)
-	self:ShowFrontViewMarks(tgt_pos, tgt_dist)
+	self:ShowFrontViewMarks()
 end
 
-function CompassOverlay:ShowFrontViewMarks(tgt_pos, tgt_dist)
-	local compass_targets = {}
-	self.compass_modern_scale:DetachAll()
-	--self.screen_debug:DetachAll()
+function CompassOverlay:ShowFrontViewMarks()
 	if not self.compass_modern:IsShown() then
 	return end
 	local scale_size = vector2():set(self.compass_modern_scale:GetWidth(), self.compass_modern_scale:GetHeight())
@@ -156,122 +153,51 @@ function CompassOverlay:ShowFrontViewMarks(tgt_pos, tgt_dist)
 	local pda = actor_get_pda()
 	local pda_radius = pda and read_if_exists(sys_ini, "float", pda:section(), "radius", 50) or 50
 	
-	--//selected target
-	local tgt_id = ui_map_utils.get_show_target_id()
-	if tgt_pos then
-		local pos = point_on_screen.compass_ui_projection(tgt_pos, scale_size.x, scale_size.y + params.vertical_mark_add, params.hide_quest_point_off_bound)
-		for spot, data in pairs(map_spot_to_texture) do
-			if level.map_has_object_spot(tgt_id, spot) then
-				local marker_data = {
-					pos = pos,
-					dist = tgt_dist,
-					texture = data[1],
-					scale = data[2],
-					prior = 0,
-				}
-				if spot == "general_wounded_location" then
-					marker_data.color = relation_color[2]
+	local selected_target = ui_map_utils.get_selected_target()
+	local show_target_spot = false
+	
+	local actor_pos = actor:position()
+	
+	for id, spot in pairs(msm.get_spots()) do
+		local static = spot.static[spot_static_name]
+		if static then
+			static:Show(false)
+			if not spot.hide_spot and not spot.is_actor_pointer then
+				local pos, level_id
+				if spot.object_id then
+					local sobj = sim:object(spot.object_id)
+					pos = sobj.position
+					level_id = sobj.level_id
+				else
+					pos = spot.pos
+					level_id = spot.level_id
 				end
-				if string.find(spot, "level_changer") then
-					marker_data.color = level_changer_color
-				end				
-				table.insert(compass_targets, marker_data)
-				--additional selected map spot
-				local data = map_spot_to_texture["quest_pointer"]
-				local marker_data = {
-					pos = pos,
-					dist = tgt_dist,
-					texture = data[1],
-					scale = data[2],
-					prior = 0,
-				}
-				table.insert(compass_targets, marker_data)
-			end
-		end
-	end
-	--//nearest objects
-	function perform_action(obj)
-		-- if obj:clsid() == clsid.level_changer and obj:id() ~= lc_target_id then
-			-- local pos = point_on_screen.compass_ui_projection(obj:center(), scale_size.x, scale_size.y + params.vertical_mark_add, params.hide_point_off_bound)
-			-- if pos then
-				-- local data = map_spot_to_texture["level_changer"]
-				-- local marker_data = {
-					-- pos = pos,
-					-- dist = distance_between(actor, obj),
-					-- color = level_changer_color,
-					-- texture = data[1],
-					-- scale = data[2],
-					-- prior = 0
-				-- }
-				-- table.insert(compass_targets, marker_data)
-			-- end
-		-- end
-		if (obj:is_stalker() or obj:is_trader()) and obj:id() ~= tgt_id then
-			local pos = point_on_screen.compass_ui_projection(obj:center(), scale_size.x, scale_size.y + params.vertical_mark_add, params.hide_point_off_bound)
-			if pos then
-				local alive = obj:alive()
-				local is_enemy = obj:is_relation_enemy(actor)
-				local marker_data = {
-					pos = pos,
-					dist = distance_between(actor, obj),
-					color = alive and relation_color[obj:relation(actor)] or dead_color,
-					prior = alive and (is_enemy and 2 or 1) or 0,
-				}
-				local hidden = (is_enemy and obj:alive() and not actor:see(obj)) or not alife():object(obj:id()):visible_for_map()
-				if not hidden then
-					table.insert(compass_targets, marker_data)
-				end
-			end
-		end
-		for spot, data in pairs(map_spot_to_texture) do
-			if level.map_has_object_spot(obj:id(), spot) and obj:id() ~= tgt_id then
-				local pos = point_on_screen.compass_ui_projection(obj:center(), scale_size.x, scale_size.y + params.vertical_mark_add, params.hide_point_off_bound)
-				if pos then
-					local marker_data = {
-						pos = pos,
-						dist = distance_between(actor, obj),
-						texture = data[1],
-						scale = data[2],
-						prior = 0
-					}
-					if spot == "general_wounded_location" then
-						marker_data.color = relation_color[2]
+				if level_id == self.current_level_id and (spot.object_id or params.show_user_spots) then
+					local is_selected_target = spot.object_id and selected_target and selected_target.id == spot.object_id
+					if actor_pos:distance_to(pos) <= pda_radius or is_selected_target then
+						if is_selected_target then
+							local pos = point_on_screen.compass_ui_projection(pos, scale_size.x, scale_size.y + params.vertical_mark_add, params.hide_quest_point_off_bound)
+							if pos then
+								show_target_spot = true
+								static:Show(true)
+								static:SetWndPos(pos.x, pos.y)
+							end
+						else
+							local pos = point_on_screen.compass_ui_projection(pos, scale_size.x, scale_size.y + params.vertical_mark_add, params.hide_point_off_bound)
+							if pos then
+								static:Show(true)
+								static:SetWndPos(pos.x, pos.y)
+							end
+						end
 					end
-					if string.find(spot, "level_changer") then
-						marker_data.color = level_changer_color
-					end					
-					table.insert(compass_targets, marker_data)
 				end
 			end
 		end
 	end
-	level.iterate_nearest(actor:position(), pda_radius, perform_action)
 	
-	local function target_sort(a, b)
-		if a.prior ~= b.prior then
-			return a.prior < b.prior
-		end
-		return a.dist > b.dist
-	end
-	table.sort( compass_targets, target_sort )
-	
-	for k, v in ipairs(compass_targets) do
-		local obj_point = CUIStatic()
-		obj_point:SetAutoDelete(true)
-		self.compass_modern_scale:AttachChild(obj_point)
-		obj_point:SetStretchTexture(true)
-		local texture = v.texture or params.default_spot_texture
-		obj_point:InitTexture(texture)
-		local rect = obj_point:GetOriginalRect()
-		local size = vector2():set(rect.x2 - rect.x1, rect.y2 - rect.y1)
-		local scale = v.scale or params.default_spot_scale
-		size:mul(scale)
-		size.x = size.x * get_current_kx()
-		obj_point:SetWidth(size.x)
-		obj_point:SetHeight(size.y)
-		if v.color then
-			obj_point:SetColor(v.color)
-		end
-		obj_point:SetWndPos(v.pos.x - size.x * 0.5, v.pos.y - size.y * 0.5)
-	end
+	self.selected_target_spot:Show(show_target_spot)
+	if show_target_spot then
+		local pos = point_on_screen.compass_ui_projection(selected_target.position, scale_size.x, scale_size.y + params.vertical_mark_add)
+		self.selected_target_spot:SetWndPos(pos.x, pos.y)
+	end	
 end

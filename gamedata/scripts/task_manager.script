@@ -4,9 +4,9 @@ function attach(sm)
 	sm:subscribe({signal = "on_load",   		fun = this.on_load})
 	sm:subscribe({signal = "on_update", 		fun = this.actor_update, queued = true})
 	sm:subscribe({signal = "on_task_stage", 	fun = this.on_task_stage})
+	sm:subscribe({signal = "on_task", 			fun = this.on_task})
 	sm:subscribe({signal = "on_npc_death",   	fun = this.on_npc_death})
 	sm:subscribe({signal = "on_take_from_box", 	fun = this.on_take_from_box})
-	sm:subscribe({signal = "on_map_spot_clicked", fun = this.on_map_spot_clicked})
 	sm:subscribe({signal = "on_first_update", 	fun = this.on_first_update})
 end
 
@@ -1286,11 +1286,57 @@ function on_task_stage(_task, _objective, _stage)
 		--//2. просто не бачу сенсу зберігати ці квести - провалені та виконані будемо писати в статистику
 		gametask.remove_task(_task)
 		--log_news("remove task [%s]", _task:get_title())
+		
+		--//remove map spot
+		local map_spot = _objective:get_map_location()
+		local obj_id = _objective:get_object_id()
+		if map_spot ~= "" and obj_id ~= MAX_U16 and _objective.def_ml_enabled then
+			map_spots_manager.remove_spot_by_object(obj_id, map_spot)
+		end
 	end
 	if _stage == "new" then
 		if get_script_option_value("select_new_task") then
 			--при отриманні нової таски робимо активним першу підзадачу і на неї ставим таргет на мапі
 			gametask.set_active_task(_task, 1, true)
+		end
+		--//add map spots
+		local count = _task:get_objectives_cnt()
+		for i = 1, count - 1 do
+			local objective = _task:get_objective(i)
+			local map_spot = objective:get_map_location()
+			local obj_id = objective:get_object_id()
+			local state = objective:get_state()
+			if map_spot ~= "" and obj_id ~= MAX_U16 and objective.def_ml_enabled then
+				-- log_news("~ add spot task %s | _objective %s | _state %s [%s]", _task:get_id(), objective:get_idx(), state, task_state_name[state])
+				map_spots_manager.add_object_spot(obj_id, map_spot, objective:get_map_hint() or "", true)
+			end
+		end
+	end
+end
+
+function on_task(_task, _objective, _state)
+	local idx = _objective:get_idx()
+	local count = _task:get_objectives_cnt()
+	if _state ~= task_state.in_progress then
+		-- log_news("~check task %s | _objective %s | _state %s [%s]", _task:get_id(), _objective:get_idx(), _state, task_state_name[_state])
+		local map_spot = _objective:get_map_location()
+		local obj_id = _objective:get_object_id()
+		if map_spot ~= "" and obj_id ~= MAX_U16 then
+			-- log_news("~remove spot %s | _objective %s | _state %s [%s] | spot %s", _task:get_id(), _objective:get_idx(), _state, task_state_name[_state], map_spot)
+			map_spots_manager.remove_spot_by_object(obj_id, map_spot)
+			_objective:set_object_id(MAX_U16)
+			_objective:set_map_location("")
+		end
+	end
+	if _state == task_state.completed and idx > 0 and idx < count - 1 then
+		-- log_news("try set next objective spot")
+		local next_objective = _task:get_objective(idx + 1)
+		if not next_objective.def_ml_enabled and next_objective:get_state() == task_state.in_progress then
+			local map_spot = next_objective:get_map_location()
+			local obj_id = next_objective:get_object_id()
+			if map_spot ~= "" and obj_id ~= MAX_U16 then
+				map_spots_manager.add_object_spot(obj_id, map_spot, next_objective:get_map_hint() or "", true)
+			end
 		end
 	end
 end
@@ -1324,9 +1370,7 @@ function get_random_task_info(task)
 end
 
 function on_take_from_box(box, item)
-	while level.map_has_object_spot(box:id(), store_box.store_box_spot) do
-		level.map_remove_object_spot(box:id(), store_box.store_box_spot)
-	end
+	map_spots_manager.remove_spot_by_object(box:id(), store_box.store_box_spot)
 end
 
 function get_sid_by_parent(parent)
@@ -1344,8 +1388,8 @@ function get_icon_info(task_id)
 	return icon_texture, icon_rect
 end
 
-function on_map_spot_clicked(obj_id, spot_type, level_name, position, is_user_spot, hint)
-	local spot_selected
+function try_select_target(obj_id)
+	local target_selected
 	function perform_action(game_task)
 		local count = game_task:get_objectives_cnt()
 		local prev_objective_state
@@ -1353,18 +1397,18 @@ function on_map_spot_clicked(obj_id, spot_type, level_name, position, is_user_sp
 			local objective = game_task:get_objective(i)
 			local map_spot = objective:get_map_location()
 			local state = objective:get_state()
-			local can_show_stage = game_task.show_all_objectives or not prev_objective_state or prev_objective_state ~= task_state.in_progress
-			if can_show_stage then
-				if map_spot ~= "" and state == task_state.in_progress and objective:get_object_id() == obj_id and not spot_selected then
+			if objective.def_ml_enabled or not prev_objective_state or prev_objective_state ~= task_state.in_progress then
+				if map_spot ~= "" and state == task_state.in_progress and objective:get_object_id() == obj_id and not target_selected then
 					--log_news("task [%s], objective [%s], map_spot [%s], description [%s]", game_task:get_title(), i, map_spot, objective:get_description())
 					gametask.set_active_task(game_task, i, true)
-					spot_selected = true
+					target_selected = true
 				end
 			end
 			prev_objective_state = state
 		end		
 	end
 	gametask.iterate_tasks(perform_action)
+	return target_selected
 end
 
 function on_first_update()

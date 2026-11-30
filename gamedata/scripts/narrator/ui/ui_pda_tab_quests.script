@@ -235,7 +235,7 @@ function UIPdaTabQuests:OnShow(skip_right_frame_reset)
 					local show_on_map_btn = self.xml:Init3tButton(list_item_objective_path..":show_on_map_btn", objective_static)
 					name = id.."_"..idx.."_show_on_map"
 					self:Register(show_on_map_btn, name)
-					self:AddCallback(name, ui_events.BUTTON_CLICKED, function() self:OnShowOnMapClick(objective:get_object_id(), map_location) end, self)
+					self:AddCallback(name, ui_events.BUTTON_CLICKED, function() self:OnShowOnMapClick(objective:get_object_id()) end, self)
 					self.left_scroll_view.statics[id].objectives[idx].show_on_map_btn = show_on_map_btn
 				end
 			end
@@ -385,9 +385,9 @@ function UIPdaTabQuests:OnObjectiveDbClick(id, idx)
 	self:UpdateTasksDraw()
 end
 
-function UIPdaTabQuests:OnShowOnMapClick(id, map_location)
-	level.set_pda_map_target_spot(id, map_location, true)
-	level.get_pda_wnd():GetPdaWnd():SetActiveTabIdx(pda_tab.map)
+function UIPdaTabQuests:OnShowOnMapClick(id)
+	ui_pda_wnd:SetActiveTabIdx(pda_tab.map)
+	ui_pda_wnd:GetTabWnd(pda_tab.map):FocusOnTarget(id)
 end
 
 function UIPdaTabQuests:OnTaskStage(_task, _objective, _stage)

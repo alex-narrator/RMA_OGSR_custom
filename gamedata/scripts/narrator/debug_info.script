@@ -8,7 +8,7 @@ function attach(sm)
 	--sm:subscribe({signal = "on_hit_npc", fun = this.on_hit})
 	--sm:subscribe({signal = "on_hit_monster", fun = this.on_hit})
 	--sm:subscribe({signal = "on_info_portion", fun = this.on_info_portion})
-	--sm:subscribe({signal = "on_task", fun = this.on_task})
+	-- sm:subscribe({signal = "on_task", fun = this.on_task})
 	--sm:subscribe({signal = "on_article", fun = this.on_article})
 	--sm:subscribe({signal = "on_take", fun = this.on_take})
 	sm:subscribe({signal = "on_key_press", fun = this.on_key_press})
@@ -62,7 +62,7 @@ function on_info_portion(npc, info_id)
 end
 
 function on_task(_task, _objective, _state)
-	log_news("~task %s | _objective %s | _state %s", _task:get_id(), _objective:get_idx(), _state)
+	log_news("~task %s | _objective %s | _state %s [%s]", _task:get_id(), _objective:get_idx(), _state, task_state_name[_state])
 end
 
 function on_article(npc, group, name, article_type, text)

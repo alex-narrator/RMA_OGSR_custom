@@ -1,0 +1,35 @@
+-- -*- mode: lua; coding: windows-1251-dos -*-
+--//fast travel
+local FT_DEBUG_ENABLED = true
+local max_bleeding = 0.1
+
+function refuse_reason()
+	if has_enemy_near(actor, get_script_option_value("check_enemy_radius")) then
+	return "st_enemies_nearby" end
+	if actor:get_inventory_weight() >= actor:get_max_weight() then
+	return "st_has_overweight" end
+	if actor:get_bleeding() >= max_bleeding then
+	return "st_has_bleeding" end
+	return nil
+end
+
+function show_refuse_msg(reason)
+	local refuse_text = string.format("%s: %s", game.translate_string("ui_st_cant_fast_travel"), game.translate_string(reason))
+	hud_add_info_message("hud_info", refuse_text)
+end
+
+function allowed(level_id, position)
+	return FT_DEBUG_ENABLED or not has_enemy_near(actor, get_script_option_value("check_enemy_radius")) and actor:get_inventory_weight() < actor:get_max_weight() and actor:get_bleeding() < max_bleeding
+end
+
+function action(level_id, position, safe)
+	local reason = refuse_reason()
+	if reason then
+		show_refuse_msg(reason)
+	return end
+	local level_name = alife():level_name(level_id)
+	--//пошукаємо координату найближчого валідного вертексу
+	local nearest_lv_pos = get_nearest_lv_pos(level_name, position)
+	local pos = safe and nearest_lv_pos or position
+	teleport_actor(pos, level_name)
+end

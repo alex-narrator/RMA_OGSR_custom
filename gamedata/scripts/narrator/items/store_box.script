@@ -35,9 +35,7 @@ function lock(box)
 	--log3("~lock box sid %s", box:story_id())
 	local sobj = alife():object(box:id())
 	sobj.is_opened = false
-	while level.map_has_object_spot(sobj.id, store_box_spot) do
-		level.map_remove_object_spot(sobj.id, store_box_spot)
-	end
+	map_spots_manager.remove_spot_by_object(sobj.id, store_box_spot)
 end
 
 function unlock_by_name(name, custom_text)
@@ -64,6 +62,7 @@ function box_open_message(box, custom_text)
 	local box_name_text = "st_"..box:name()
 	local text = string.format("%s%s\\n%s%s", header_color, game.translate_string(box_name_text), "%c[default]", game.translate_string(news_text))
 	level.map_add_object_spot_ser(box.id, store_box_spot, text)
+	map_spots_manager.add_object_spot(box.id, store_box_spot, text, true)
 	--news tip
 	news_manager.custom_news(box_name_text, news_text, "ui_store_box")
 	--box sound

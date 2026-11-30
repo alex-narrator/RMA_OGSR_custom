@@ -23,6 +23,9 @@ class "actor_binder" (object_binder)
 function actor_binder:__init (obj) super(obj)
 	_G.actor = self.object
 	_G.actor_obj = get_actor_obj()
+	_G.SCRIPT_ANIM_PLAYING = false
+	_G.SHOW_GEAR_INFO = false	
+	_G.SHOW_ACTIVE_ITEM_INFO = false
 	--
 	self.sm = ogsr_signals.get_mgr()
 	self.sm:call("on_load_before_all")

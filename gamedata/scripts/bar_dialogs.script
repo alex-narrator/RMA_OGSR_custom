@@ -967,7 +967,7 @@ function locate_bar_bar(actor,npc)
 	end
 	local obj = sim:story_object(570)
 	if obj then
-		level.map_add_object_spot(obj.id, "crlc_small", "bar_bar_locator")
+		map_spots_manager.add_object_spot(obj.id, "crlc_small", "bar_bar_locator")
 		news_manager.custom_news("st_map_location_added", "bar_bar_locator", "ui_new_map_location")
 	end
 end
@@ -978,7 +978,7 @@ function locate_bar_arena(actor,npc)
 	end
 	local obj = sim:story_object(571)
 	if obj then
-		level.map_add_object_spot(obj.id, "crlc_small", "bar_arena_locator")
+		map_spots_manager.add_object_spot(obj.id, "crlc_small", "bar_arena_locator")
 		news_manager.custom_news("st_map_location_added", "bar_arena_locator", "ui_new_map_location")
 	end
 end
@@ -989,7 +989,7 @@ function locate_bar_dolg(actor,npc)
 	end
 	local obj = sim:story_object(572)
 	if obj then
-		level.map_add_object_spot(obj.id, "crlc_mdl", "bar_dolg_locator")
+		map_spots_manager.add_object_spot(obj.id, "crlc_small", "bar_dolg_locator")
 		news_manager.custom_news("st_map_location_added", "bar_dolg_locator", "ui_new_map_location")
 	end
 end
@@ -1042,7 +1042,7 @@ function try_find_person(person_name)
 	if person_name == actor_name then
 		local sobj = alife():object(0)
 		local text = string.format("%s%s\\n%s %s", "%c[UI_orange]", actor_name, game_time:dateToString(game.CTime.DateToDay), game_time:timeToString(game.CTime.TimeToMinutes))
-		level.map_add_user_spot(sobj.level_id, sobj.position, "red_location", text)
+		map_spots_manager.add_user_spot(sobj.level_id, sobj.position, "red_location", text)
 		local news = string.format("%s%s\\n%s", "%c[UI_orange]", actor_name, game.translate_string(level.name()))
 		news_manager.custom_news("st_map_location_added", news, "ui_new_map_location")
 		return
@@ -1053,7 +1053,7 @@ function try_find_person(person_name)
 			local name = sobj:get_trader() and get_translated_character_name(sobj.character_name) or sobj:name_translated()
 			if name == person_name then
 				local text = string.format("%s%s\\n%s %s", "%c[UI_orange]", name, game_time:dateToString(game.CTime.DateToDay), game_time:timeToString(game.CTime.TimeToMinutes))
-				level.map_add_user_spot(sobj.level_id, sobj.position, "red_location", text)
+				map_spots_manager.add_user_spot(sobj.level_id, sobj.position, "red_location", text)
 				local level = alife():level_name( sobj.level_id )
 				local news = string.format("%s%s\\n%s", "%c[UI_orange]", name, game.translate_string(level))
 				news_manager.custom_news("st_map_location_added", news, "ui_new_map_location")

@@ -78,12 +78,7 @@ function add_location(sid, location, hint, news)
 		local obj = sim:story_object(sid)
 		
 		if obj then
-			if hint then
-				level.map_add_object_spot(obj.id, location, hint)
-			else
-				level.map_add_object_spot(obj.id, location, "")
-			end
-			
+			map_spots_manager.add_object_spot(obj.id, location, hint)
 			if news then
 				news_manager.custom_news("st_map_location_added", news, "ui_new_map_location")
 			end
@@ -95,8 +90,8 @@ function remove_location(sid, location)
 	local sim = alife()
 	if sim then
 		local obj = sim:story_object(sid)
-		if obj and level.map_has_object_spot(obj.id, location) then
-			level.map_remove_object_spot(obj.id, location)
+		if obj then
+			map_spots_manager.remove_spot_by_object(obj.id, location)
 		end
 	end
 end
@@ -106,9 +101,7 @@ function remove_location_safe(sid, location)
 	if sim then
 		local obj = sim:story_object(sid)
 		if obj then
-			while level.map_has_object_spot(obj.id, location) do
-				level.map_remove_object_spot(obj.id, location)
-			end
+			map_spots_manager.remove_spot_by_object(obj.id, location)
 		end
 	end
 end
@@ -117,7 +110,7 @@ function is_map_spot_present(sid, location)
 	local sim = alife()
 	if sim then
 		local obj = sim:story_object(sid)
-		if obj and level.map_has_object_spot(obj.id, location) then
+		if obj and map_spots_manager.get_spot_by_object(obj.id, location) then
 		   return true
 		end
 	end
@@ -164,123 +157,123 @@ function add_lchanger_location()
 		-- escape
 		local obj = sim:story_object(story_ids.esc_exit_to_garbage_01)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_up", "to_garbage")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_up", "to_garbage")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 
 		-- garbage
 		obj = sim:story_object(story_ids.gar_exit_to_agroprom_01)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_left", "to_agroprom")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_left", "to_agroprom")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.gar_exit_to_agroprom_02)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_left", "to_agroprom")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_left", "to_agroprom")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.gar_exir_to_escape)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_down", "to_escape")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_down", "to_escape")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.gar_exit_to_bar)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_up", "to_bar")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_up", "to_bar")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.gar_exit_to_darkvalley_low)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_right", "to_darkvalley")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_right", "to_darkvalley")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.gar_exit_to_darkvalley_high)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_right", "to_darkvalley")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_right", "to_darkvalley")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		
 		-- agroprom
 		obj = sim:story_object(story_ids.agr_exit_to_garbage_01)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_up_right", "to_garbage")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_up_right", "to_garbage")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.agr_exit_to_garbage_02)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_up_right", "to_garbage")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_up_right", "to_garbage")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 
 		-- darkvalley
 		obj = sim:story_object(story_ids.val_lvl_changer1)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_left", "to_garbage")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_left", "to_garbage")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.val_lvl_changer2)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_left", "to_garbage")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_left", "to_garbage")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.val_lvl_changer3)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_down", "to_darkscape")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_down", "to_darkscape")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 
 		-- rostok
 		obj = sim:story_object(story_ids.rostok_exit_to_yantar)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_down_left", "to_yantar")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_down_left", "to_yantar")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		
 		-- bar
 		obj = sim:story_object(story_ids.bar_exit_to_military)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_up", "to_military")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_up", "to_military")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.bar_exit_to_garbage)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_right_down", "to_garbage")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_right_down", "to_garbage")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.bar_exit_to_rostok)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_left_right", "bar_rostok")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_left_right", "bar_rostok")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 
 		-- military
 		obj = sim:story_object(story_ids.Mil_Exit_to_Bar)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_left", "to_bar")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_left", "to_bar")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		if has_alife_info("agr_cit_doctor_meet_start") then
 			obj = sim:story_object(story_ids.Mil_Exit_to_DeadCity)
 			if obj then
-				level.map_add_object_spot(obj.id, "level_changer_left", "to_deadcity")
+				map_spots_manager.add_object_spot(obj.id, "level_changer_left", "to_deadcity")
 				db_lc[obj.id] = fill_level_names(obj)
 			end
 		end
 		obj = sim:story_object(story_ids.Mil_Exit_to_Radar)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_right", "to_radar")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_right", "to_radar")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		
 		-- yantar
 		obj = sim:story_object(story_ids.yan_exit_to_rostok)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_right_down", "to_rostok")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_right_down", "to_rostok")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.yan_exit_to_swamp)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_left", "to_swamp")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_left", "to_swamp")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		
@@ -288,12 +281,12 @@ function add_lchanger_location()
 		if has_alife_info("cit_doctor_shows_deadcity_zones") then
 			obj = sim:story_object(story_ids.cit_exit_to_military)
 			if obj then
-				level.map_add_object_spot(obj.id, "level_changer_right", "to_military")
+				map_spots_manager.add_object_spot(obj.id, "level_changer_right", "to_military")
 				db_lc[obj.id] = fill_level_names(obj)
 			end
 			obj = sim:story_object(story_ids.cit_exit_to_yantar)
 			if obj then
-				level.map_add_object_spot(obj.id, "level_changer_down", "to_yantar")
+				map_spots_manager.add_object_spot(obj.id, "level_changer_down", "to_yantar")
 				db_lc[obj.id] = fill_level_names(obj)
 			end
 		end
@@ -301,18 +294,18 @@ function add_lchanger_location()
 		-- radar
 		obj = sim:story_object(story_ids.rad_exit_to_pripyat)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_up", "to_pripyat")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_up", "to_pripyat")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.rad_exit_to_military)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_down", "to_military")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_down", "to_military")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 --		if has_alife_info("cit_vp_info") then
 		obj = sim:story_object(story_ids.rad_exit_to_secrert_lab)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_right", "to_secrert_lab")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_right", "to_secrert_lab")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 --		end
@@ -320,25 +313,25 @@ function add_lchanger_location()
 		-- pripyat
 		obj = sim:story_object(story_ids.pri_exit_to_radar)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_down", "to_radar")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_down", "to_radar")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.pri_exit_to_aes)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_up", "to_aes")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_up", "to_aes")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		
 		--aes
 		obj = sim:story_object(story_ids.aes_exit_to_pripyat)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_down", "to_pripyat")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_down", "to_pripyat")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		if has_alife_info("aes_found_sarcofag") then
 			obj = sim:story_object(story_ids.aes_exit_to_sarcofag)
 			if obj then
-				level.map_add_object_spot(obj.id, "level_changer_down", "to_sarcofag")
+				map_spots_manager.add_object_spot(obj.id, "level_changer_down", "to_sarcofag")
 				db_lc[obj.id] = fill_level_names(obj)
 			end
 		end
@@ -347,7 +340,7 @@ function add_lchanger_location()
 		if has_alife_info("gen_find_exit_lab_done") then
 			obj = sim:story_object(story_ids.gen_exit_to_warlab)
 			if obj then
-				level.map_add_object_spot(obj.id, "level_changer_down", "to_warlab")
+				map_spots_manager.add_object_spot(obj.id, "level_changer_down", "to_warlab")
 				db_lc[obj.id] = fill_level_names(obj)
 			end
 		end
@@ -355,30 +348,30 @@ function add_lchanger_location()
 		-- darkscape
 		obj = sim:story_object(story_ids.ds_exit_to_darkvalley)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_left_up", "to_darkvalley")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_left_up", "to_darkvalley")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.ds_exit_to_escape)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_left_up", "to_escape")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_left_up", "to_escape")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		
 		-- болота (swamp)
 		obj = sim:story_object(story_ids.swm_exit_to_yantar)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_right_down", "to_yantar")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_right_down", "to_yantar")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		obj = sim:story_object(story_ids.swm_exit_to_rostok)
 		if obj then
-			level.map_add_object_spot(obj.id, "level_changer_right", "to_rostok")
+			map_spots_manager.add_object_spot(obj.id, "level_changer_right", "to_rostok")
 			db_lc[obj.id] = fill_level_names(obj)
 		end
 		if has_alife_info("swm_actor_know_exit_to_cit") then
 			obj = sim:story_object(story_ids.swm_exit_to_deadcity)
 			if obj then
-				level.map_add_object_spot(obj.id, "level_changer_right", "to_deadcity")
+				map_spots_manager.add_object_spot(obj.id, "level_changer_right", "to_deadcity")
 				db_lc[obj.id] = fill_level_names(obj)
 			end
 		end

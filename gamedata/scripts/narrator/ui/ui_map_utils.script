@@ -69,19 +69,13 @@ function get_next_changer_to_target(tgt_id)
 end
 
 function get_show_target_id()
-	local objective = gametask.active_objective()
-	if not objective then
-	return false end
-	local tgt_id = objective:get_object_id()
-	if not tgt_id then
-	return false end
-	local sobj = sim:object(tgt_id)
+	local sobj = get_selected_target()
 	if not sobj then
 	return false end
 	if sobj.level_id == sim:level_id() then
-		return tgt_id
+		return sobj.id
 	else
-		return get_next_changer_to_target(tgt_id)
+		return get_next_changer_to_target(sobj.id)
 	end	
 end
 
@@ -101,4 +95,62 @@ function get_selected_target_heading(tgt_pos)
 	local tgt_h = tgt_dir:normalize():getH()
 	local heading = -cam_h + tgt_h
 	return heading
+end
+
+function get_selected_target()
+	local objective = gametask.active_objective()
+	if not objective then
+	return false end
+	local tgt_id = objective:get_object_id()
+	if not tgt_id then
+	return false end
+	local sobj = sim:object(tgt_id)
+	return sobj
+end
+
+local SPOTS_XML = "map_spots.xml"
+local map_spot, minimap_spot = "level_map", "mini_map"
+local size_3d_k = 0.00025
+local xml = CScriptXmlInit()
+xml:ParseFile(SPOTS_XML)
+
+function get_spot_static(spot_name, parent, for_minimap, for_3d_ui)
+	if not xml:HasNode(spot_name) then
+		log_news("![%s]: spot [%s] not decribed in [%s]", script_name(), spot_name, SPOTS_XML)
+	return end
+	
+	local spot_name_path = spot_name..":"..(for_minimap and minimap_spot or map_spot)
+	if not xml:HasNode(spot_name_path) then
+		log_news("~[%s]: spot [%s] - path [%s] not decribed in [%s]", script_name(), spot_name, spot_name_path, SPOTS_XML)
+	return end
+	
+	local spot_static_name = xml:ReadAttrib(spot_name_path, "spot", nil)
+	if not spot_static_name then
+		log_news("~[%s]: spot [%s] path [%s] - tag 'spot' not decribed in [%s]", script_name(), spot_name, spot_name_path, SPOTS_XML)
+	return end
+	
+	local static = xml:InitStatic(spot_static_name, parent)
+	static:SetAutoDelete(true)
+	static:SetStretchTexture(true)
+	if for_3d_ui then
+		static:InitTextureEx(static:GetTextureName(), "hud\\p3d")
+	elseif not static:HeadingEnabled() then
+		static:SetWidth(static:GetWidth() * get_current_kx())
+	end
+	if for_3d_ui then
+		static:SetWidth(static:GetWidth() * size_3d_k)
+		static:SetHeight(static:GetHeight() * size_3d_k)
+	end	
+	if xml:ReadAttribFlt(spot_static_name, "scale", 0) > 0 then
+		static.scale = true
+	end	
+	return static
+end
+
+function get_map_spot_static(spot_name, parent, for_3d_ui)
+	return get_spot_static(spot_name, parent, false, for_3d_ui)
+end
+
+function get_minimap_spot_static(spot_name, parent, for_3d_ui)
+	return get_spot_static(spot_name, parent, true, for_3d_ui)
 end

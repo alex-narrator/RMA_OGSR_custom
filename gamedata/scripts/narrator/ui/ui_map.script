@@ -1,0 +1,634 @@
+-- -*- mode: lua; coding: windows-1251-dos -*-
+local sm = ogsr_signals.get_mgr()
+local msm = map_spots_manager
+
+local def_rect = vector4():set(0, 0, 1024, 1024)
+local sim = alife()
+
+local spot_static_name = "ui_map"
+
+local arrow_keys = {
+	[DIK_keys.DIK_UP] = true,
+	[DIK_keys.DIK_DOWN] = true,
+	[DIK_keys.DIK_LEFT] = true,
+	[DIK_keys.DIK_RIGHT] = true,
+}
+
+local user_spots = {
+	"personal_location",
+	"red_location",
+	"red_location_exclamation",
+}
+
+class "UIMap" (CUIScriptWnd)
+function UIMap:__init(xml, parent, path, callback_wnd) super()
+	self.callback_wnd = callback_wnd
+	self.spots = {}
+	self:InitControls(xml, parent, path)
+	self:Subscribe()
+	--self:SetAutoDelete(true)
+end
+
+function UIMap:__finalize()
+	self:ClearCallbacks()
+	--log_news("UIMap:__finalize()")
+end
+
+function UIMap:Subscribe()
+	if not self.subscribed then
+		self.subscribed = {
+			{signal = "on_spot_add", self = self, fun = self.AddSpot},
+			{signal = "on_spot_remove", self = self, fun = self.RemoveSpot},
+		}
+		for _, s in ipairs( self.subscribed ) do
+			sm:subscribe( s )
+		end
+	end
+end
+
+function UIMap:InitControls(xml, parent, path)
+	self:Init(0, 0, UI_BASE_WIDTH, UI_BASE_HEIGHT)
+	parent:AttachChild(self)
+	self:Show(true)
+
+	local root = path and path..":map" or "map"
+
+	--//map background
+	self.map = xml:InitStatic(root, self)
+	self.map:ClipperOn()
+	local name = "map"
+	self:Register(self.map, name)
+	self:AddCallback(name, ui_events.STATIC_FOCUS_RECEIVED, self.OnMapFocus, self)
+	self:AddCallback(name, ui_events.STATIC_FOCUS_LOST, self.OnMapFocusLost, self)
+	self:AddCallback(name, ui_events.WINDOW_LBUTTON_DOWN, self.OnMapClick, self)
+	self:AddCallback(name, ui_events.WINDOW_LBUTTON_UP, self.OnMapUnclick, self)
+	
+	self.zoom_min = xml:ReadAttribFlt(root, "zoom_min", 1)
+	self.zoom_max = xml:ReadAttribFlt(root, "zoom_max", 10)
+	self.zoom_step = xml:ReadAttribFlt(root, "zoom_step", 0.5)
+	self.zoom = 1
+	
+	self.move_step = xml:ReadAttribFlt(root, "move_step", 10)
+	self.fast_k = xml:ReadAttribFlt(root, "fast_k", 1)
+	
+	--//global map texture data
+	local gm_sect = "global_map"
+	local gm_texture = read_if_exists(game_ini, "string", gm_sect, "texture", "")
+	local bound_rect = read_if_exists(game_ini, "vector4", gm_sect, "bound_rect", def_rect)
+	bound_rect.width = bound_rect.z - bound_rect.x
+	bound_rect.height = bound_rect.w - bound_rect.y
+	
+	--//map texture
+	self.map_area = CUIStatic()
+	self.map:AttachChild(self.map_area)
+	self.map_area:SetStretchTexture(true)
+	local map_size = vector2():set(self.map:GetWidth(), self.map:GetHeight())
+	local map_area_size = vector2():set(bound_rect.width * get_current_kx(), bound_rect.height)
+	
+	local scale = math.max(map_size.x / map_area_size.x, map_size.y / map_area_size.y)
+	self.map_area:Init(0, 0, map_area_size.x * scale, map_area_size.y * scale)
+	self.map_area:InitTexture(gm_texture)
+	self.map_area.def_size = vector2():set(map_area_size.x * scale, map_area_size.y * scale)
+	self.map_area.base_scale = scale
+	local name = "map_area"
+	self:Register(self.map_area, name)
+	self:AddCallback(name, ui_events.WINDOW_LBUTTON_DB_CLICK, self.OnMapDbClick, self)
+	
+	self.level_maps = {}
+	--//level map textures
+	local lm_sect = "level_maps_single"
+	local result, level_name, value
+	local n = game_ini:line_count(lm_sect)
+	for i = 0, n - 1 do
+		local result, level_name, value = game_ini:r_line(lm_sect, i, "", "")
+		local lm_texture = read_if_exists(game_ini, "string", level_name, "texture", "")
+		
+		local global_rect = read_if_exists(game_ini, "vector4", level_name, "global_rect", def_rect)
+		global_rect.width = global_rect.z - global_rect.x
+		global_rect.height = global_rect.w - global_rect.y
+
+		local bound_rect = read_if_exists(game_ini, "vector4", level_name, "bound_rect", def_rect)
+		bound_rect.width = bound_rect.z - bound_rect.x
+		bound_rect.height = bound_rect.w - bound_rect.y
+		
+		local level_map = CUIStatic()
+		level_map:SetStretchTexture(true)
+		level_map:InitTexture(lm_texture)
+		local def_pos = vector2():set(global_rect.x * get_current_kx() * scale, global_rect.y * scale)
+		local def_size = vector2():set(global_rect.width * get_current_kx() * scale, global_rect.height * scale)
+		level_map:Init(def_pos.x, def_pos.y, def_size.x, def_size.y)
+		
+		level_map.name = level_name
+		level_map.def_pos = def_pos
+		level_map.def_size = def_size
+		level_map.global_rect = global_rect
+		level_map.bound_rect = bound_rect
+		
+		self.map_area:AttachChild(level_map)
+		
+		self.level_maps[sim:level_id(level_name)] = level_map
+		
+		local name = level_name
+		self:Register(level_map, name)
+		self:AddCallback(name, ui_events.STATIC_FOCUS_RECEIVED, function() self:OnLevelMapFocus(level_map) end, self)
+		self:AddCallback(name, ui_events.STATIC_FOCUS_LOST, function() self:OnLevelMapFocusLost(level_map) end, self)
+	end
+	
+	self:OnZoomChange()
+	self:UpdateFocusedMapName()
+	self:FillSpots()
+	self.selected_target_spot = ui_map_utils.get_map_spot_static("selected_target", self.map_area)
+	self.selected_target_pointer = ui_map_utils.get_map_spot_static("target_pointer", self.map_area)
+end
+
+function UIMap:GetZoomStep()
+	local step = self.zoom_step
+	if key_state(bind_to_dik(key_bindings.kADDITIONAL_ACTION)) then
+		step = step * self.fast_k
+	end
+	return step
+end
+
+function UIMap:GetMoveStep()
+	local step = self.move_step
+	if key_state(bind_to_dik(key_bindings.kADDITIONAL_ACTION)) then
+		step = step * self.fast_k
+	end
+	return step
+end
+
+function UIMap:OnMapFocus()
+	self.map_focused = true
+end
+
+function UIMap:OnMapFocusLost()
+	self.map_focused = false
+	self.map_lmb_clicled = false
+	self.last_mouse_pos = false
+end
+
+function UIMap:OnMapClick()
+	self.map_lmb_clicled = true
+end
+
+function UIMap:OnMapUnclick()
+	self.map_lmb_clicled = false
+	self.last_mouse_pos = false
+end
+
+function UIMap:OnLevelMapFocus(map_static)
+end
+
+function UIMap:OnLevelMapFocusLost(map_static)
+end
+
+function UIMap:CenterOnObject(id)
+	if self.zoom == 1 then
+		self:SetZoom(self.zoom_max * 0.5)
+	end
+	local sobj = sim:object(id)
+	local map_pos = self:WorldToMap(sobj.level_id, sobj.position)
+	self:CenterOnPoint(map_pos)
+end
+
+function UIMap:CenterOnActor()
+	self:CenterOnObject(0)
+end
+
+function UIMap:SetMapPos(x, y)
+	local clamped_x = math.clamp(x, self.map:GetWidth() - self.map_area:GetWidth(), 0)
+	local clamped_y = math.clamp(y, self.map:GetHeight() - self.map_area:GetHeight(), 0)
+	self.map_area:SetWndPos(clamped_x, clamped_y)
+end
+
+function UIMap:UpdateDrag(x, y)
+	if self.map_focused and self.map_lmb_clicled then
+		local mouse_pos = vector2():set(x, y)
+		if self.last_mouse_pos then
+			local pos_dif = vector2():set(mouse_pos.x - self.last_mouse_pos.x, mouse_pos.y - self.last_mouse_pos.y)
+			local wnd_pos = self.map_area:GetWndPos()
+			self:SetMapPos(wnd_pos.x + pos_dif.x, wnd_pos.y + pos_dif.y)
+		end
+		self.last_mouse_pos = mouse_pos
+		return true
+	elseif self.last_mouse_pos then
+		self.last_mouse_pos = nil
+	end
+	return false
+end
+
+function UIMap:MoveMap(x, y)
+	local map_pos = self.map_area:GetWndPos()
+	map_pos.x = map_pos.x + x
+	map_pos.y = map_pos.y + y
+	self:SetMapPos(map_pos.x, map_pos.y)
+end
+
+function UIMap:OnMouse(x, y, mouse_action)
+	CUIScriptWnd.OnMouse( self, x, y, mouse_action )
+	-- log_news("UIMap:OnMouseMove")
+	if mouse_action == ui_events.WINDOW_MOUSE_MOVE then
+		return self:UpdateDrag(x, y)
+	end
+	if mouse_action == ui_events.WINDOW_MOUSE_WHEEL_UP or mouse_action == ui_events.WINDOW_MOUSE_WHEEL_DOWN then
+		if self.map_focused then
+			if mouse_action == ui_events.WINDOW_MOUSE_WHEEL_DOWN then
+				self:ZoomIn()
+			else
+				self:ZoomOut()
+			end
+		end
+		return true
+	end
+	return false
+end
+
+function UIMap:OnKeyboard(dik, keyboard_action)
+	CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+end
+
+function UIMap:OnKeyboardHold(dik)
+	CUIScriptWnd.OnKeyboardHold(self, dik)
+	if arrow_keys[dik] then
+		local move = vector2()
+		local move_part = self:GetMoveStep()
+		if dik == DIK_keys.DIK_UP then
+			move.y = move.y + move_part
+		end
+		if dik == DIK_keys.DIK_DOWN then
+			move.y = move.y - move_part
+		end
+		if dik == DIK_keys.DIK_LEFT then
+			move.x = move.x + move_part
+		end
+		if dik == DIK_keys.DIK_RIGHT then
+			move.x = move.x - move_part
+		end
+		self:MoveMap(move.x, move.y)
+		return true
+	end	
+	return false
+end
+
+function UIMap:SetZoom(value)
+	local old_zoom = self.zoom
+	local new_zoom = value
+	
+	if old_zoom == new_zoom then
+	return end
+	
+	self.zoom = new_zoom
+	
+	self.map_area:SetWndSize(self.map_area.def_size.x * new_zoom, self.map_area.def_size.y * new_zoom)
+	local zoom_pos = self.map_focused and vector2():set(self.map:GetMousePosX(), self.map:GetMousePosY()) or vector2():set(self.map:GetWidth() * 0.5, self.map:GetHeight() * 0.5)
+	local cur_pos = self.map_area:GetWndPos()
+	
+	local scale_ratio = new_zoom / old_zoom
+	local news_pos = vector2():set(
+		zoom_pos.x - (zoom_pos.x - cur_pos.x) * scale_ratio,
+		zoom_pos.y - (zoom_pos.y - cur_pos.y) * scale_ratio
+	)
+	self:SetMapPos(news_pos.x, news_pos.y)	
+	
+	for k,v in pairs(self.level_maps) do
+		v:SetWndSize(v.def_size.x * new_zoom, v.def_size.y * new_zoom)
+		v:SetWndPos(v.def_pos.x * new_zoom, v.def_pos.y * new_zoom)
+	end
+	
+	self:OnZoomChange()
+end
+
+function UIMap:GetZoom()
+	return self.zoom
+end
+
+function UIMap:OnZoomChange()
+	if self.callback_wnd and self.callback_wnd.OnZoomChange then
+		self.callback_wnd:OnZoomChange(self.zoom)
+	end
+end
+
+function UIMap:ZoomIn()
+	local zoom = math.clamp(self.zoom + self:GetZoomStep(), self.zoom_min, self.zoom_max)
+	self:SetZoom(zoom)
+end
+
+function UIMap:ZoomOut()
+	local zoom = math.clamp(self.zoom - self:GetZoomStep(), self.zoom_min, self.zoom_max)
+	self:SetZoom(zoom)
+end
+
+-- 1. Світові координати (level_id, vector) -> Координати на self.map_area (vector2)
+function UIMap:WorldToMap(level_id, world_pos)
+	local level_map = self.level_maps[level_id]
+	if not level_map then
+	return nil end
+	
+	local br = level_map.bound_rect
+	
+	-- Відносна позиція на локації (від 0.0 до 1.0)
+	-- Вісь Z у світі йде знизу вгору, а Y у UI зверху вниз, тому беремо від верхньої межі (br.w)
+	local rel_pos = vector2():set((world_pos.x - br.x) / br.width, (br.w - world_pos.z) / br.height)
+	
+	-- Одразу використовуємо готові def_pos та def_size (вони вже враховують kx та base_scale)
+	local def_pos = level_map.def_pos
+	local def_size = level_map.def_size
+	local map_pos = vector2():set(def_pos.x + rel_pos.x * def_size.x, def_pos.y + rel_pos.y * def_size.y)
+	map_pos:mul(self.zoom)
+	
+	return map_pos
+end
+
+-- 2. Координати на self.map_area (vector2) -> Локація та світові координати (level_id, vector)
+function UIMap:MapToWorld(map_pos)
+	-- Приводимо позицію до базового масштабу (zoom = 1), щоб порівнювати з def_pos та def_size
+	local base_pos = vector2():set(map_pos.x, map_pos.y)
+	base_pos:div(self.zoom)
+	
+	for level_id, level_map in ripairs(self.level_maps) do
+		local pos = level_map.def_pos
+		local size = level_map.def_size
+		
+		if base_pos.x >= pos.x and base_pos.x <= (pos.x + size.x) and base_pos.y >= pos.y and base_pos.y <= (pos.y + size.y) then
+			-- Відносна позиція всередині локації (від 0.0 до 1.0)
+			local rel_pos = vector2():set((base_pos.x - pos.x) / size.x, (base_pos.y - pos.y) / size.y)
+			
+			local br = level_map.bound_rect
+			local world_pos = vector():set(br.x + rel_pos.x * br.width, 0,  br.w - rel_pos.y * br.height)
+			
+			return level_id, world_pos
+		end
+	end
+	
+	return nil, nil
+end
+
+function UIMap:CursorOverWindow(window, for_centered)
+	local cursor_pos = vector2():set(self.map_area:GetMousePosX(), self.map_area:GetMousePosY())
+	local window_pos = window:GetWndPos()
+	local window_size = vector2():set(window:GetWidth(), window:GetHeight())
+	if for_centered then
+		window_pos.x = window_pos.x - window_size.x * 0.5
+		window_pos.y = window_pos.y - window_size.y * 0.5
+	end
+	if cursor_pos.x < window_pos.x then
+	return false end
+	if cursor_pos.x > window_pos.x + window_size.x then
+	return false end	
+	if cursor_pos.y < window_pos.y then
+	return false end
+	if cursor_pos.y > window_pos.y + window_size.y then
+	return false end	
+	return true
+end
+
+function UIMap:IsSpotVisible(spot)
+	if not (spot and spot:IsShown()) then
+		return false
+	end
+
+	local area_pos = self.map_area:GetWndPos()
+	local m_pos = spot:GetWndPos()
+
+	-- Позиція мітки відносно вікна self.map
+	local x1 = area_pos.x + m_pos.x
+	local y1 = area_pos.y + m_pos.y
+	local x2 = x1 + spot:GetWidth() * 0.5
+	local y2 = y1 + spot:GetHeight() * 0.5
+
+	local view_w = self.map:GetWidth()
+	local view_h = self.map:GetHeight()
+
+	-- Повертає true, якщо хоча б частина іконки мітки знаходиться в межах self.map
+	return (x2 > 0) and (x1 < view_w) and (y2 > 0) and (y1 < view_h)
+end
+
+function UIMap:GetClampedBoundsOnArea(spot_wnd, padding)
+	padding = padding or 0 -- додатковий відступ від внутрішніх країв рамки self.map
+
+	local area_pos = self.map_area:GetWndPos()
+	local view_w = self.map:GetWidth()
+	local view_h = self.map:GetHeight()
+
+	local spot_w = spot_wnd and spot_wnd:GetWidth() or 0
+	local spot_h = spot_wnd and spot_wnd:GetHeight() or 0
+
+	-- Лівий та верхній край вікна self.map у координатах self.map_area
+	local min_x = -area_pos.x + padding
+	local min_y = -area_pos.y + padding
+
+	-- Правий та нижній край (віднімаємо розмір статика, щоб він не виліз за межі правим/нижнім боком)
+	local max_x = -area_pos.x + view_w - spot_w - padding
+	local max_y = -area_pos.y + view_h - spot_h - padding
+
+	return min_x, max_x, min_y, max_y
+end
+
+-- Центрування на конкретній точці полотна self.map_area (vector2)
+function UIMap:CenterOnPoint(map_pos)
+	if not map_pos then
+		return
+	end
+	
+	-- Щоб точка опинилася в центрі вікна self.map, зміщуємо полотно на половину розміру вікна
+	local pos = vector2():set(self.map:GetWidth() * 0.5 - map_pos.x, self.map:GetHeight() * 0.5 - map_pos.y)
+	
+	self:SetMapPos(pos.x, pos.y)
+end
+
+function UIMap:OnShow()
+	self:CenterOnActor()
+end
+
+function UIMap:UpdateFocusedMapName()
+	local focused_map
+	for i, level_map in ripairs(self.level_maps) do
+		if self:CursorOverWindow(level_map) then
+			focused_map = level_map.name
+			break
+		end
+	end
+	if not focused_map then
+		focused_map = "global_map"
+	end
+	if not self.focused_map or self.focused_map ~= focused_map then
+		self.focused_map = focused_map
+		self:OnFocusedMapNameChange()
+	end
+end
+
+function UIMap:OnFocusedMapNameChange()
+	if self.callback_wnd and self.callback_wnd.OnFocusedMapNameChange then
+		self.callback_wnd:OnFocusedMapNameChange(self.focused_map)
+	end
+end
+
+function UIMap:FillSpots()
+	for k,v in ipairs (msm.get_spots()) do
+		self:AddSpot(v, k)
+	end
+end
+
+function UIMap:AddSpot(spot, spot_id)
+	local static = ui_map_utils.get_map_spot_static(spot.name, self.map_area)
+	if not spot.static then
+		spot.static = {}
+	end	
+	spot.static[spot_static_name] = static
+	if static.scale then
+		static.original_size = vector2():set(static:GetWidth(), static:GetHeight())
+	end
+	local name = "map_spot"
+	self:Register(static, name)
+	self:AddCallback(name, ui_events.STATIC_FOCUS_RECEIVED, self.OnSpotFocus, self)
+	self:AddCallback(name, ui_events.STATIC_FOCUS_LOST, self.OnSpotFocusLost, self)
+	self:AddCallback(name, ui_events.WINDOW_LBUTTON_DOWN, self.OnSpotClick, self)
+	-- log_news("~UIMap:AddSpot %s %s", spot.name, spot.text)
+end
+
+function UIMap:RemoveSpot(spot, spot_id)
+	local static = spot.static[spot_static_name]
+	self.map_area:DetachChild(static)
+	static = nil
+	-- log_news("~UIMap:RemoveSpot %s %s", spot.name, spot.text)
+end
+
+function UIMap:UpdateSpots()
+	local actor_spot
+	for id, spot in pairs(msm.get_spots()) do
+		local static = spot.static[spot_static_name]
+		if static then
+			if self.zoom > 1 and not spot.hide_spot then
+				static:Show(true)
+				local pos, level_id
+				if spot.object_id then
+					local sobj = sim:object(spot.object_id)
+					pos = sobj.position
+					level_id = sobj.level_id
+				else
+					pos = spot.pos
+					level_id = spot.level_id
+				end
+				local wnd_pos = self:WorldToMap(level_id, pos)
+				static:SetWndPos(wnd_pos.x, wnd_pos.y)
+				if spot.is_actor_pointer then
+					actor_spot = static
+					actor_spot.pos = wnd_pos
+					static:SetHeading(device().cam_dir:getH())
+				end
+				if static.scale then
+					static:SetWndSize(static.original_size.x * self.zoom, static.original_size.y * self.zoom)
+				end
+			else
+				static:Show(false)
+			end
+		end
+	end
+	local selected_target = ui_map_utils.get_selected_target()
+	local show = selected_target and self.zoom > 1
+	self.selected_target_spot:Show(show)
+	if show then
+		local wnd_pos = self:WorldToMap(selected_target.level_id, selected_target.position)
+		self.selected_target_spot:SetWndPos(wnd_pos.x, wnd_pos.y)
+		local show_pointer = not self:IsSpotVisible(self.selected_target_spot)
+		self.selected_target_pointer:Show(show_pointer)
+		if show_pointer then
+			local min_x, max_x, min_y, max_y = self:GetClampedBoundsOnArea()
+			local x = math.clamp(wnd_pos.x, min_x, max_x)
+			local y = math.clamp(wnd_pos.y, min_y, max_y)
+			self.selected_target_pointer:SetWndPos(x, y)
+			local tgt_pos = self.selected_target_pointer:GetWndPos()
+			-- local ancor_pos = (actor_spot and self:IsSpotVisible(actor_spot)) and actor_spot.pos or vector2():set(self.map:GetWidth() * 0.5 - self.map_area:GetWndPos().x, self.map:GetHeight() * 0.5 - self.map_area:GetWndPos().y)
+			local ancor_pos = vector2():set(self.map:GetWidth() * 0.5 - self.map_area:GetWndPos().x, self.map:GetHeight() * 0.5 - self.map_area:GetWndPos().y)
+			local dir = ancor_pos:sub(tgt_pos)
+			self.selected_target_pointer:SetHeading(-dir:getH())
+		end
+	end
+end
+
+function UIMap:OnSpotFocus()
+	for id, spot in ripairs(msm.get_spots()) do
+		if spot.static[spot_static_name] then
+			if self:CursorOverWindow(spot.static[spot_static_name], true) then
+				-- log_news("~UIMap:OnSpotFocus")
+				self.spot_focused = spot
+				if spot.text ~= "" then
+					ui_floating_tip.UIFloatingTip(game.translate_string(spot.text))
+				end				
+			return end
+		end
+	end
+end
+
+function UIMap:OnSpotFocusLost()
+	-- log_news("~UIMap:OnSpotFocusLost")
+	self.spot_focused = nil
+	sm:call("on_tip_hide")
+end
+
+function UIMap:OnSpotClick()
+	if not self.spot_focused then
+	return end
+	local spot = self.spot_focused
+	
+	if spot.object_id and task_manager.try_select_target(spot.object_id) then
+	return end
+	
+	local properties_box = ui_properties_box.UIPropertiesBox()
+	properties_box:Clear()
+	local name, precondition, action
+	
+	name = "st_pda_change_spot_hint"
+	precondition = function() return not spot.object_id end
+	action = msm.show_spot_hint_wnd
+	properties_box:AddItem(name, precondition, action, spot)
+	
+	for k, spot_name in pairs(user_spots) do
+		name = "st_pda_change_spot_type"
+		precondition = function() return not spot.object_id and spot.name ~= spot_name end
+		action = msm.change_user_spot_type
+		local idx = properties_box:AddItem(name, precondition, action, spot, spot_name)
+		local spot_icon = ui_map_utils.get_map_spot_static(spot_name, self.map_area)
+		self.map_area:DetachChild(spot_icon)
+		properties_box:SetItemIcon(idx, spot_icon:GetTextureName(), nil, spot_icon:GetColor())
+	end
+	
+	name = "st_pda_delete_spot"
+	precondition = function() return not spot.object_id end
+	action = msm.remove_spot
+	properties_box:AddItem(name, precondition, action, spot)
+
+	local level_id, pos
+	if spot.object_id then
+		local sobj = sim:object(spot.object_id)
+		pos = sobj.position
+		level_id = sobj.level_id
+	else
+		pos = spot.pos
+		level_id = spot.level_id
+	end
+	name = "st_fast_travel"
+	precondition = fast_travel.allowed
+	action = fast_travel.action
+	properties_box:AddItem(name, precondition, action, level_id, pos)
+	
+	properties_box:Activate()	
+end
+
+function UIMap:OnMapDbClick()
+	if not self.focused_map then
+	return end
+	if self.spot_focused then
+	return end
+	if self.zoom <= 1 then
+	return end
+	local cursor_pos = vector2():set(self.map_area:GetMousePosX(), self.map_area:GetMousePosY())
+	local level_id, level_pos = self:MapToWorld(cursor_pos)
+	map_spots_manager.add_user_spot(level_id, level_pos, user_spots[1])
+end
+
+function UIMap:Update()
+	CUIScriptWnd.Update(self)
+	self:UpdateFocusedMapName()
+	self:UpdateSpots()
+end

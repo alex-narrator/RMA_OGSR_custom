@@ -7,7 +7,6 @@ function attach(sm)
 	sm:subscribe({signal = "on_load", 						fun = this.on_load})
 	sm:subscribe({signal = "on_pda_contact_add_alive", 		fun = this.on_pda_contact_add_alive})
 	sm:subscribe({signal = "on_pda_contact_remove_alive", 	fun = this.on_pda_contact_remove_alive})
-	sm:subscribe({signal = "on_pda_contact_add_dead", 		fun = this.add_relation_map_spot_text})
 	sm:subscribe({signal = "on_npc_death", 					fun = this.on_npc_death})
 	sm:subscribe({signal = "on_key_press",   				fun = this.on_key_press})
 end
@@ -387,7 +386,6 @@ local contacts = {}
 
 function on_pda_contact_add_alive(id)
 	contacts[#contacts+1] = id
-	add_relation_map_spot_text(id)
 	sm:call("on_pda_contact_add_list", id)
 	--log_news("on_pda_contact_add %s | %s", id, level.object_by_id(id):character_name())
 end
@@ -405,7 +403,6 @@ end
 
 function on_npc_death(npc)
 	on_pda_contact_remove_alive(npc:id())
-	add_relation_map_spot_text(id)
 end
 
 function get_contacts()
@@ -419,50 +416,31 @@ function sort_by_distance(id_1, id_2)
 	return dist_1 < dist_2
 end
 
-local spot_type = {
-	["neutral_location"] = true,
-	["friend_location"] = true,
-	["enemy_location"] = true,
-	["deadbody_location"] = true,
-}
-
-function add_relation_map_spot_text(id)
-	for spot,v in pairs(spot_type) do
-		if level.map_has_object_spot(id, spot) then
-			local npc = level.object_by_id(id)
-			local text = string.format("%s%s%s \\n%s, %s", color_by_relation[npc:relation(actor)], npc:character_name(), "%c[default]", game.translate_string(npc:character_community()), game.translate_string(ranks.get_obj_rank_name(npc)))
-			level.map_change_spot_hint(id, spot, text)
-			--log_news("add_relation_map_spot_text %s", text)
-			break
-		end
-	end
-end
-
 function on_key_press(key, game_action)
 	local pda_tab = pda_tab_by_key[game_action]
 	if not pda_tab then
 	return end
 	if not actor_get_pda() then
 	return end
-	local pda_wnd = level.get_pda_wnd():GetPdaWnd()
+	local pda_wnd = level.get_pda_wnd()
 	local mir = level.main_input_receiver()
 	if mir then
 		if mir:WindowName() == pda_wnd:WindowName() then
-			if pda_tab == pda_wnd:GetActiveTabIdx() then
+			if pda_tab == ui_pda_wnd:GetActiveTabIdx() then
 				if is_3d_pda() then
 					actor:activate_slot(NO_ACTIVE_SLOT)
 				else
 					level.start_stop_menu(mir, true)
 				end
 			else
-				pda_wnd:SetActiveTabIdx(pda_tab)
+				ui_pda_wnd:SetActiveTabIdx(pda_tab)
 			end
 		end
 	return end
 	if actor:active_slot() == PDA_SLOT then
 		actor:activate_slot(NO_ACTIVE_SLOT)
 	return end
-	pda_wnd:SetActiveTabIdx(pda_tab)
+	ui_pda_wnd:SetActiveTabIdx(pda_tab)
 	if is_3d_pda() then
 		actor:activate_slot(PDA_SLOT)
 	else

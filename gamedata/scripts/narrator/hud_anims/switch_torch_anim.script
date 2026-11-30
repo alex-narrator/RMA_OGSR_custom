@@ -18,7 +18,7 @@ function on_key_press(key, game_action, skip_mir_check)
 	if not torch_action[game_action] or
 		actor_get_car() or
 		not actor_hands_free() or
-		SCRIPT_ANIM_PLAYING or
+		_G.SCRIPT_ANIM_PLAYING or
 		(level.main_input_receiver() and not skip_mir_check)
 	then
 	return end

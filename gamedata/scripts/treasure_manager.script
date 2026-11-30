@@ -4,6 +4,8 @@ function attach(sm)
 	--sm:subscribe({signal = "on_pda_hack",   		fun = this.on_pda_hack})
 end
 
+local sm = ogsr_signals.get_mgr()
+
 local LIST_SECT = "treasure_list"
 local TREASURE_SPOT = "treasure"
 local treasure_info = {}
@@ -48,7 +50,7 @@ end
 function has_treasure_spot(treasure_id)
 	local sid = treasure_info[treasure_id].target
 	local s_obj = alife():story_object( sid )
-	return level.map_has_object_spot(s_obj.id, TREASURE_SPOT)
+	return map_spots_manager.get_spot_by_object(s_obj.id, TREASURE_SPOT)
 end
 
 function parse_treasures()
@@ -243,8 +245,8 @@ function give_treasure(k)
 
 		--' Пометить на карте		
 		local text = "%c[255,238,155,23]"..game.translate_string(v.name).."\\n".."%c[default]"..game.translate_string(v.description)
-		level.map_add_object_spot_ser(obj.id, "treasure", text)
-		ogsr_signals.get_mgr():call("on_give_treasure", obj.id, v.name)
+		map_spots_manager.add_object_spot(obj.id, "treasure", text, true)
+		sm:call("on_give_treasure", obj.id, v.name)
 
 		--' Сгенерить вещи
 		for kk,vv in pairs(v.items) do
@@ -274,7 +276,7 @@ function treasure_empty(box)
 	end
 
 	--treasure_info[k].active = false
-	level.map_remove_object_spot(box:id(), "treasure")
+	map_spots_manager.remove_spot_by_object(box:id(), "treasure")
 end
 
 function take_item_from_box(box, item, sobj)

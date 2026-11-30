@@ -1,0 +1,115 @@
+-- -*- mode: lua; coding: windows-1251-dos -*-
+local OVERLAY_XML = "script_overlays\\ui_pda_tab_map.xml"
+
+local sm = ogsr_signals.get_mgr()
+
+class "UIPdaTabMap" (CUIScriptWnd)
+function UIPdaTabMap:__init() super()
+	self:InitControls()
+	self:Subscribe()
+	--self:SetAutoDelete(true)
+end
+
+function UIPdaTabMap:__finalize()
+	--log_news("UIPdaTabMap:__finalize()")
+end
+
+function UIPdaTabMap:Subscribe()
+	if not self.subscribed then
+		self.subscribed = {
+			-- {signal = "on_mouse_wheel", self = self, fun = self.OnMouseWheel},
+			-- {signal = "on_remove_note", self = self, fun = self.OnRemoveNote},
+			-- {signal = "on_edit_note", self = self, fun = self.OnEditNote},
+		}
+		for _, s in ipairs( self.subscribed ) do
+			sm:subscribe( s )
+		end
+	end
+end
+
+function UIPdaTabMap:InitControls()
+	self:Init(0, 0, UI_BASE_WIDTH, UI_BASE_HEIGHT)
+	local xml = CScriptXmlInit()
+	self.xml = xml
+	xml:ParseFile(OVERLAY_XML)
+
+	local name = "background_frame"
+	local root = name
+	self.back = xml:InitFrame(root, self)
+	xml:InitAutoStaticGroup(root..":auto_static", self.back)
+	self.frame_line = xml:InitFrameLine(root..":frame_line", self.back)
+	
+	self.key_accels = {}
+	
+	--//buttons
+	local name = "global_map_btn"
+	self.global_map_btn = xml:Init3tButton(root..":"..name, self.back)
+	self:Register(self.global_map_btn, name)
+	self:AddCallback(name, ui_events.BUTTON_CLICKED, self.OnGlobalMapBtn, self)
+	self.key_accels[self.global_map_btn:GetAccelerator(0)] = true
+	
+	local name = "actor_btn"
+	self.actor_btn = xml:Init3tButton(root..":"..name, self.back)
+	self:Register(self.actor_btn, name)
+	self:AddCallback(name, ui_events.BUTTON_CLICKED, self.OnActorBtn, self)
+	self.key_accels[self.actor_btn:GetAccelerator(0)] = true
+	
+	local name = "zoom_out_btn"
+	self.zoom_out_btn = xml:Init3tButton(root..":"..name, self.back)
+	self:Register(self.zoom_out_btn, name)
+	self:AddCallback(name, ui_events.BUTTON_CLICKED, self.ZoomOut, self)
+	self.key_accels[self.zoom_out_btn:GetAccelerator(0)] = true	
+	
+	local name = "zoom_in_btn"
+	self.zoom_in_btn = xml:Init3tButton(root..":"..name, self.back)
+	self:Register(self.zoom_in_btn, name)
+	self:AddCallback(name, ui_events.BUTTON_CLICKED, self.ZoomIn, self)
+	self.key_accels[self.zoom_in_btn:GetAccelerator(0)] = true
+	
+	local name = "zoom_counter"
+	self.zoom_counter = xml:InitStatic(root..":"..name, self.back)
+	
+	self.map = ui_map.UIMap(xml, self.back, root, self)
+end
+
+function UIPdaTabMap:OnZoomChange(zoom)
+	self.zoom_counter:SetText(string.format("%s x", zoom))
+end
+
+function UIPdaTabMap:OnGlobalMapBtn()
+	self.map:SetZoom(self.map.zoom_min)
+end
+
+function UIPdaTabMap:OnActorBtn()
+	self.map:CenterOnActor()
+end
+
+function UIPdaTabMap:OnKeyboard(dik, keyboard_action)
+	CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+	return self.key_accels[dik]
+end
+
+
+function UIPdaTabMap:ZoomIn()
+	self.map:ZoomIn()
+end
+
+function UIPdaTabMap:ZoomOut()
+	self.map:ZoomOut()
+end
+
+function UIPdaTabMap:OnFocusedMapNameChange(map_name)
+	self.frame_line:GetTitleStatic():SetText(game.translate_string(map_name))
+end
+
+function UIPdaTabMap:FocusOnTarget(id)
+	self.map:CenterOnObject(id)
+end
+
+function UIPdaTabMap:OnShow()
+	self.map:OnShow()
+end
+
+function UIPdaTabMap:Update()
+	CUIScriptWnd.Update(self)
+end

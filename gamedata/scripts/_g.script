@@ -1683,6 +1683,14 @@ task_state = {
 	task_dummy = task.task_dummy,
 }
 
+task_state_name = {
+	[task_state.fail] = "fail",
+	[task_state.in_progress] = "in_progress",
+	[task_state.completed] = "completed",
+	[task_state.skipped] = "skipped",
+	[task_state.task_dummy] = "task_dummy",
+}
+
 move_state = {
 	mcFwd = move_command.mcFwd,
 	mcBack = move_command.mcBack,
@@ -2458,6 +2466,22 @@ function get_lv_gv(level_name, pos)
     end
     local gv = ct:vertex(lv):game_vertex_id()
     return lv, gv
+end
+
+function get_nearest_lv_pos(level_name, pos)
+    local lg
+    if level.name() == level_name then
+        lg = level_graph()
+    else
+        lg = level_graph(level_name)
+    end
+
+    local lv = lg:vertex_id(pos)
+    if not lg:valid_vertex_id(lv) then
+        lv = lg:nearest_vertex_id(pos)
+    end
+
+    return lg:vertex_position(lv)
 end
 
 --//заповнює глобальні таблиці lv_ids та gv_ids валідними левел- та гейм-вертексами відповідно

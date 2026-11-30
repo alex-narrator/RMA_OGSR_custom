@@ -70,7 +70,7 @@ end
 
 function on_sleep_prop_use(obj)
 	if ADD_SPOT and not level.map_has_object_spot(obj:id(), SLEEP_SPOT) then
-		level.map_add_object_spot_ser(obj:id(), SLEEP_SPOT, game.translate_string("ui_st_place_to_rest"))
+		map_spots_manager.add_object_spot(obj:id(), SLEEP_SPOT, game.translate_string("ui_st_place_to_rest"), true)
 	end
 	if can_sleep() then
 		if is_3d_pda() and actor:active_item() and actor:active_item():get_pda() then
@@ -104,7 +104,7 @@ function create_mattresses()
 				--log3("~level name %s | param name %s | x=%s, y=%s, z=%s", level_name, name, pos.x, pos.y, pos.z)
 				if DEBUG_SPOT then
 					local txt = string.format("level: [%s]\\nparam name: [%s]\\npos: [%.2f, %.2f, %.2f]",level_name, name, pos.x, pos.y, pos.z)
-					level.map_add_object_spot_ser(obj.id, SLEEP_SPOT, txt)
+					map_spots_manager.add_object_spot(obj.id, SLEEP_SPOT, txt, true)
 				end
 			end		
 		end

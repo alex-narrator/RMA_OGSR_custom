@@ -12,7 +12,7 @@ local pickup_info_radius = read_if_exists(sys_ini, "float", "actor", "pickup_inf
 
 local check_gear_sound = xr_sound.get_safe_sound_object([[interface\inv_check_gear]])
 
-_G.main_window = nil
+_G.main_window = false
 
 function get_target_tip_point(tgt)
 	if not tgt then
@@ -54,7 +54,7 @@ end
 function destroy_window()
 	if main_window then
 		main_window:DetachWnd()
-		_G.main_window = nil
+		_G.main_window = false
 	end
 end
 
@@ -528,7 +528,7 @@ function MainIngameOverlay:UpdatePanelItems()
 	if level.is_removing_objects() then
 	return end
 	
-	self.equiped_panel:Show(SHOW_GEAR_INFO)
+	self.equiped_panel:Show(_G.SHOW_GEAR_INFO)
 	
 	if not self.update_panel_items then
 	return end
@@ -657,7 +657,7 @@ end
 function MainIngameOverlay:UpdateActiveItem()
 	local act_item = actor:active_item()
 	local weapon = act_item and get_clsid(act_item) ~= clsid.wpn_binocular_s and act_item:get_weapon_m()
-	self.active_item:Show(weapon and SHOW_ACTIVE_ITEM_INFO)
+	self.active_item:Show(weapon and _G.SHOW_ACTIVE_ITEM_INFO)
 
 	if not self.active_item:IsShown() then
 	return end
@@ -925,7 +925,7 @@ function MainIngameOverlay:OnKeyPress(key, game_action)
 		self:ShowActiveitemInfo(true)
 	end
 	
-	if game_action == key_bindings.kCHECKGEAR and not SHOW_GEAR_INFO and not mir then
+	if game_action == key_bindings.kCHECKGEAR and not _G.SHOW_GEAR_INFO and not mir then
 		_G.SHOW_GEAR_INFO = true
 		self.gear_info_hide_time = time_global() + get_script_option_value("gear_info_ttl") * 1000
 		check_gear_sound:play(actor, 0, sound_object.s2d)
@@ -947,15 +947,15 @@ function MainIngameOverlay:OnMouseWheel(forward)
 	return end
 	if self.minimap:IsShown() then
 		if forward then
-			self.minimap:IncZoom()
+			self.minimap:ZoomOut()
 		else
-			self.minimap:DecZoom()
+			self.minimap:ZoomIn()
 		end
 	end
 end
 
 function MainIngameOverlay:UpdateActiveItemInfo()
-	if SHOW_ACTIVE_ITEM_INFO then
+	if _G.SHOW_ACTIVE_ITEM_INFO then
 		if self.active_item_info_hide_time and time_global() >= self.active_item_info_hide_time then
 			_G.SHOW_ACTIVE_ITEM_INFO = false
 			self.active_item_info_hide_time = nil
@@ -964,7 +964,7 @@ function MainIngameOverlay:UpdateActiveItemInfo()
 end
 
 function MainIngameOverlay:UpdateGearInfo()
-	if SHOW_GEAR_INFO then
+	if _G.SHOW_GEAR_INFO then
 		if self.gear_info_hide_time and time_global() >= self.gear_info_hide_time then
 			_G.SHOW_GEAR_INFO = false
 			self.gear_info_hide_time = nil

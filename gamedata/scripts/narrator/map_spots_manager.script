@@ -1,0 +1,217 @@
+-- -*- mode: lua; coding: windows-1251-dos -*-
+function attach(sm)
+	sm:subscribe({signal = "on_save", 						fun = this.on_save})
+	sm:subscribe({signal = "on_load", 						fun = this.on_load})
+	sm:subscribe({signal = "on_spawn", 						fun = this.on_spawn})
+	sm:subscribe({signal = "on_update", 					fun = this.on_update})
+	sm:subscribe({signal = "on_npc_death", 					fun = this.on_npc_death})
+	sm:subscribe({signal = "on_pda_contact_add_alive", 		fun = this.on_pda_contact_add_alive})
+	sm:subscribe({signal = "on_pda_contact_add_dead", 		fun = this.on_pda_contact_add_dead})
+	sm:subscribe({signal = "on_pda_contact_remove_alive", 	fun = this.on_pda_contact_remove_alive})
+	sm:subscribe({signal = "on_pda_contact_remove_dead", 	fun = this.on_pda_contact_remove_dead})
+end
+
+local sm = ogsr_signals.get_mgr()
+
+local spots = {}
+
+--//get
+function get_spots()
+	return spots
+end
+
+function get_spot_by_object(object_id, spot_name)
+	for k,v in pairs(spots) do
+		if v.object_id and v.object_id == object_id and v.name == spot_name then
+			return v
+		end
+	end
+	return false
+end
+
+function get_spot_by_id(spot_id)
+	return spots[spot_id]
+end
+
+function get_spot_id(spot)
+	for k,v in pairs(spots) do
+		if spot.object_id then
+			if (v.object_id and spot.object_id == v.object_id) and spot.name == v.name then
+				return k
+			end
+		else
+			if (v.level_id and spot.level_id == v.level_id) and spot.name == v.name and spot.pos.x == v.pos.x and spot.pos.z == v.pos.z then
+				return k
+			end
+		end
+	end
+	return nil
+end
+
+--//remove
+function remove_spot_by_object(id, spot_name)
+	for k,v in ripairs(spots) do
+		if v.object_id and v.object_id == id and v.name == spot_name then
+			sm:call("on_spot_remove", v)
+			table.remove(spots, k)
+			-- log_news("~remove_spot_by_object %s %s %s", v.object_id or "none", v.name or "none", v.text or "none")
+		end
+	end
+end
+
+function remove_spot_by_id(spot_id)
+	local spot = spots[spot_id]
+	if spot then
+		-- log_news("remove spot %s %s", spot.name, spot.text)
+		sm:call("on_spot_remove", spot)
+		table.remove(spots, spot_id)
+		-- log_news("~remove_spot_by_id %s %s %s", spot_id or "none", spot.name or "none", spot.text or "none")
+	end
+end
+
+--//add
+function add_object_spot(id, spot_name, spot_text, save_spot)
+	local spot = {
+		object_id = id,
+		name = spot_name,
+		text = spot_text or "",
+		saveable = save_spot,
+	}
+	table.insert(spots, spot)
+	sm:call("on_spot_add", spot, #spots)
+	-- log_news("~add_object_spot %s %s %s %s", id or "NONE", spot_name or "NONE", spot_text or "", save_spot or "false")
+	return spot
+end
+
+function add_user_spot(level_id, level_pos, spot_name, spot_text)
+	local spot = {
+		level_id = level_id,
+		pos = level_pos,
+		name = spot_name,
+		text = spot_text or "",
+		saveable = true,
+	}
+	table.insert(spots, spot)
+	sm:call("on_spot_add", spot, #spots)
+	-- log_news("~add_user_spot %s %s %s %s", level_id or "NONE", level_pos or "NONE", spot_name or "", spot_text or "false")
+	return spot
+end
+
+function on_save()
+	local saved_spots = {}
+	local tmp = table.copy(spots)
+	for k,v in ipairs(tmp) do
+		if v.saveable then
+			if v.pos then
+				tmp[k].pos = xr_vars.vector_to_table(v.pos)
+			end
+			if v.static then
+				tmp[k].static = nil
+			end		
+			table.insert(saved_spots, v)
+		end
+	end
+	xr_vars.save_var("saved_spots", saved_spots)
+	-- log_news("on_save %s", saved_spots)
+end
+
+function on_load()
+	local saved_spots = xr_vars.load_var("saved_spots", {})
+	for k,v in ipairs(saved_spots) do
+		if v.pos then
+			saved_spots[k].pos = xr_vars.table_to_vector(v.pos)
+		end
+		table.insert(spots, v)
+	end	
+	-- log_news("on_load %s", spots)
+end
+
+function on_spawn()
+	local spot = add_object_spot(actor:id(), "actor_location_pointer")
+	spot.is_actor_pointer = true
+end
+
+function on_update()
+	for k,v in ripairs(spots) do
+		if v.object_id then
+			local sobj = alife():object(v.object_id)
+			if not sobj then
+				remove_spot_by_id(k)
+			elseif v.last_relation then
+				local npc = level.object_by_id(v.object_id)
+				if npc then
+					local relation = npc:relation(actor)
+					if v.last_relation ~= relation then
+						remove_spot_by_id(k)
+						on_pda_contact_add_alive(v.object_id)
+					end
+					v.hide_spot = not sobj:visible_for_map() or (relation == game_object.enemy and not actor:see(npc))
+				end
+			end
+		end
+	end
+end
+
+function on_npc_death(npc)
+	local spot_name = map_spot_by_relation[npc:relation(actor)]
+	local id = npc:id()
+	if get_spot_by_object(id, spot_name) then
+		remove_spot_by_object(id, spot_name)
+		on_pda_contact_add_dead(id)
+	end
+end
+
+function get_npc_text(npc)
+	return string.format("%s\\n%s %s", npc:character_name(), game.translate_string(npc:character_community()), game.translate_string(ranks.get_obj_rank_name(npc)))
+end
+
+function on_pda_contact_add_alive(id)
+	local npc = level.object_by_id(id)
+	-- log_news("~add alive %s %s", id, npc:character_name())
+	local relation = npc:relation(actor)
+	local spot_name = map_spot_by_relation[relation]
+	local text = get_npc_text(npc)
+	local spot = add_object_spot(id, spot_name, text)
+	spot.last_relation = relation
+end
+
+function on_pda_contact_add_dead(id)
+	local npc = level.object_by_id(id)
+	-- log_news("~add dead %s %s", id, npc:character_name())
+	local spot_name = "deadbody_location"
+	local text = get_npc_text(npc)
+	add_object_spot(id, spot_name, text)
+end
+
+function on_pda_contact_remove_alive(id)
+	local npc = level.object_by_id(id)
+	-- log_news("~remove alive %s %s", id, npc:character_name())
+	local spot_name = map_spot_by_relation[npc:relation(actor)]
+	remove_spot_by_object(id, spot_name)
+end
+
+function on_pda_contact_remove_dead(id)
+	local spot_name = "deadbody_location"
+	remove_spot_by_object(id, spot_name)
+	local npc = level.object_by_id(id)
+	-- log_news("~remove dead %s %s", id, npc:character_name())
+end
+
+function show_spot_hint_wnd(spot)
+	local msg_box = ui_message_box.MessageBoxMapSpotTextWnd()
+	msg_box:SetEditText(spot.text)
+	msg_box:InitAction(game.translate_string("st_pda_change_spot_hint"), function(spot, text) spot.text = text end, spot, text)
+end
+
+function change_user_spot_type(spot, spot_name)
+	local spot_id = get_spot_id(spot)
+	remove_spot_by_id(spot_id)
+	add_user_spot(spot.level_id, spot.pos, spot_name, spot.text)
+end
+
+function remove_spot(spot)
+	local spot_id = get_spot_id(spot)
+	if spot_id then
+		remove_spot_by_id(spot_id)
+	end
+end

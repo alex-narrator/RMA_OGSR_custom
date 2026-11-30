@@ -311,7 +311,7 @@ function add_defense_tower_spot()
 	local mounted_weapon = alife():story_object(story_ids.mil_barrier_mounted_weapon)
 	if not mounted_weapon then
 	return end
-	level.map_add_object_spot(mounted_weapon.id, "crlc_small", "mil_barrier_defense_tower")
+	map_spots_manager.add_object_spot(obj.id, "crlc_small", "mil_barrier_defense_tower")
 	news_manager.custom_news("st_map_location_added", "mil_barrier_defense_tower", "ui_new_map_location")
 end
 
@@ -319,7 +319,5 @@ function remove_defense_tower_spot()
 	local mounted_weapon = alife():story_object(story_ids.mil_barrier_mounted_weapon)
 	if not mounted_weapon then
 	return end
-	if level.map_has_object_spot(mounted_weapon.id, "crlc_small") then
-		level.map_remove_object_spot(mounted_weapon.id, "crlc_small")
-	end
+	map_spots_manager.remove_spot_by_object(mounted_weapon.id, "crlc_small")
 end

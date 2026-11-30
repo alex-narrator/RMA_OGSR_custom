@@ -85,7 +85,7 @@ function give_deploy_msg(item, explode_freq)
 		explode_freq,
 		game.translate_string("st_frequency_units")
 	)
-	level.map_add_object_spot_ser(item:id(), spot, text)	
+	map_spots_manager.add_object_spot(item:id(), spot, text, true)
 end
 
 function set_frequency(id, freq)
@@ -139,5 +139,5 @@ function on_take(item)
 	if not get_frequency(id) then
 	return end
 	set_frequency(id, nil)
-	level.map_remove_object_spot(id, spot)
+	map_spots_manager.remove_spot_by_object(id, spot)
 end

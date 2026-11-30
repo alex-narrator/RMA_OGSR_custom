@@ -814,21 +814,21 @@ function se_smart_terrain:show_smart_debug_spot(avail)
 
 		if self.debug_avail ~= avail then
 			if self.debug_avail == true then
-				level.map_remove_object_spot(self.id, "alife_presentation_smart_on")
+				map_spots_manager.remove_spot_by_object(self.id, "alife_presentation_smart_on")
 			elseif self.debug_avail == false then
-				level.map_remove_object_spot(self.id, "alife_presentation_smart_off")
+				map_spots_manager.remove_spot_by_object(self.id, "alife_presentation_smart_off")
 			end
 			if avail == true then
-				level.map_add_object_spot(self.id, "alife_presentation_smart_on", str)
+				map_spots_manager.add_object_spot(self.id, "alife_presentation_smart_on", str)
 			else
-				level.map_add_object_spot(self.id, "alife_presentation_smart_off", str)
+				map_spots_manager.add_object_spot(self.id, "alife_presentation_smart_off", str)
 			end
 			self.debug_avail = avail
 		else
 			if avail == true then
-				level.map_change_spot_hint(self.id, "alife_presentation_smart_on", str)
+				map_spots_manager.change_spot_hint(self.id, "alife_presentation_smart_on", str)
 			else
-				level.map_change_spot_hint(self.id, "alife_presentation_smart_off", str)
+				map_spots_manager.change_spot_hint(self.id, "alife_presentation_smart_off", str)
 			end
 		end
 		 self.spot_showed = true
@@ -839,9 +839,9 @@ function se_smart_terrain:show_smart_debug_spot(avail)
 		end
 		self.spot_showed = nil
 		if self.debug_avail == true then
-			level.map_remove_object_spot(self.id, "alife_presentation_smart_on")
+			map_spots_manager.remove_spot_by_object(self.id, "alife_presentation_smart_on")
 		else
-			level.map_remove_object_spot(self.id, "alife_presentation_smart_off")
+			map_spots_manager.remove_spot_by_object(self.id, "alife_presentation_smart_off")
 		end		
 	end
 end
