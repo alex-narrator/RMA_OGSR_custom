@@ -61,7 +61,6 @@ function box_open_message(box, custom_text)
 	local news_text = custom_text and custom_text or "st_storebox_opened"
 	local box_name_text = "st_"..box:name()
 	local text = string.format("%s%s\\n%s%s", header_color, game.translate_string(box_name_text), "%c[default]", game.translate_string(news_text))
-	level.map_add_object_spot_ser(box.id, store_box_spot, text)
 	map_spots_manager.add_object_spot(box.id, store_box_spot, text, true)
 	--news tip
 	news_manager.custom_news(box_name_text, news_text, "ui_store_box")

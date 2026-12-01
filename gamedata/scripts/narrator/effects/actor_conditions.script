@@ -76,6 +76,7 @@ local groggy_eff_disable_time 		= nil
 
 local hit_eff_name 					= "effector_fire_hit_"
 local hit_eff_id 					= 1003
+local hit_eff_k 					= 0.1
 
 local hit_sound
 local hit_sounds = {}
@@ -494,7 +495,7 @@ function set_hit_effector(hit)
 	local angle = (heading + pi / 8) % pi * 2
 	local sector = math.floor(angle / (pi / 4))
 	local eff_name = hit_eff_name..sector
-	local power = hit.power --* 0.1
+	local power = hit.power * hit_eff_k
 	level.add_complex_effector(eff_name, hit_eff_id, power)
 	-- log_news("play hit effect [%s] power [%s]", eff_name, power)
 end

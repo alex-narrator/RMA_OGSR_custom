@@ -114,12 +114,16 @@ local size_3d_k = 0.00025
 local xml = CScriptXmlInit()
 xml:ParseFile(SPOTS_XML)
 
-function get_spot_static(spot_name, parent, for_minimap, for_3d_ui)
+function get_spot_static(spot_name, parent, spot_type, for_3d_ui)
+	if not spot_type then
+		log_news("![%s]: spot_type is nil for spot [%s]", script_name(), spot_name)
+	return end
+	
 	if not xml:HasNode(spot_name) then
 		log_news("![%s]: spot [%s] not decribed in [%s]", script_name(), spot_name, SPOTS_XML)
 	return end
 	
-	local spot_name_path = spot_name..":"..(for_minimap and minimap_spot or map_spot)
+	local spot_name_path = spot_name..":"..spot_type
 	if not xml:HasNode(spot_name_path) then
 		log_news("~[%s]: spot [%s] - path [%s] not decribed in [%s]", script_name(), spot_name, spot_name_path, SPOTS_XML)
 	return end
@@ -145,12 +149,4 @@ function get_spot_static(spot_name, parent, for_minimap, for_3d_ui)
 		static.scale = true
 	end	
 	return static
-end
-
-function get_map_spot_static(spot_name, parent, for_3d_ui)
-	return get_spot_static(spot_name, parent, false, for_3d_ui)
-end
-
-function get_minimap_spot_static(spot_name, parent, for_3d_ui)
-	return get_spot_static(spot_name, parent, true, for_3d_ui)
 end

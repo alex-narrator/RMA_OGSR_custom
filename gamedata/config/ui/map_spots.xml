@@ -74,33 +74,45 @@
 	<red_spot  x="0" y="0" width="19" height="19" stretch="1" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="0">
 		<texture>ui_icons_mapPDA_mark_t</texture>
 	</red_spot>
-	<red_mini_spot  x="0" y="0" width="14" height="14" stretch="1" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="0">
+	<red_mini_spot  x="0" y="0" width="10" height="10" stretch="1" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="0">
 		<texture>ui_icons_newPDA_SmallRed</texture>
 		<texture_below r="255" g="0" b="0">secondary_task_spot_below</texture_below>
 		<texture_above r="255" g="0" b="0">secondary_task_spot_above</texture_above>
 	</red_mini_spot>
 
-	<personal_location>
-		<level_map spot="personal_spot"			pointer="quest_pointer"/>
-		<mini_map spot="personal_mini_spot"		pointer="quest_pointer"/>
-	</personal_location>
-	<personal_spot  x="0" y="0" width="20" height="20" stretch="1" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="0">
+	<user_spot_flag>
+		<level_map spot="user_spot_flag_map"			pointer="quest_pointer"/>
+		<mini_map spot="user_spot_flag_minimap"		pointer="quest_pointer"/>
+	</user_spot_flag>
+	<user_spot_flag_map  x="0" y="0" width="20" height="20" stretch="1" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="0">
 		<texture>ui_icons_newPDA_markPersonal</texture>
-	</personal_spot>
-	<personal_mini_spot  x="0" y="0" width="14" height="14" stretch="1" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="0">
+	</user_spot_flag_map>
+	<user_spot_flag_minimap  x="0" y="0" width="14" height="14" stretch="1" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="0">
 		<texture>ui_icons_newPDA_markPersonal_mini</texture>
-		<!-- <texture_below r="255" g="0" b="0">secondary_task_spot_below</texture_below> -->
-		<!-- <texture_above r="255" g="0" b="0">secondary_task_spot_above</texture_above> -->
-	</personal_mini_spot>
+	</user_spot_flag_minimap>
 	
-	<red_location_exclamation>
-		<level_map spot="red_location_exclamation_spot" pointer="quest_pointer"/>
-		<mini_map  spot="red_location_exclamation_spot" pointer="quest_pointer"/>
-	</red_location_exclamation>
-	<red_location_exclamation_spot x="0" y="0" width="22" height="22" stretch="1" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="0">
+	<user_spot_question>
+		<level_map spot="user_spot_question_map"			pointer="quest_pointer"/>
+		<mini_map spot="user_spot_question_minimap"		pointer="quest_pointer"/>
+	</user_spot_question>
+	<user_spot_question_map  x="0" y="0" width="19" height="19" stretch="1" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="0">
+		<texture>ui_icons_mapPDA_mark_t</texture>
+	</user_spot_question_map>
+	<user_spot_question_minimap  x="0" y="0" width="10" height="10" stretch="1" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="0">
+		<texture>ui_icons_newPDA_SmallRed</texture>
+	</user_spot_question_minimap>	
+	
+	<user_spot_exclamation>
+		<level_map spot="user_spot_exclamation_map" pointer="quest_pointer"/>
+		<mini_map  spot="user_spot_exclamation_minimap" pointer="quest_pointer"/>
+	</user_spot_exclamation>
+	<user_spot_exclamation_map x="0" y="0" width="16" height="16" stretch="1" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="0">
+		<texture r="255" g="0" b="0">exclamation_mark</texture>
+	</user_spot_exclamation_map>
+	<user_spot_exclamation_minimap x="0" y="0" width="10" height="10" stretch="1" alignment="c" xform_anim="map_spot_new_xform" xform_anim_cyclic="0">
 		<!-- <texture x="224" y="64" width="32" height="32">ui\ui_icons_map</texture> -->
 		<texture r="255" g="0" b="0">exclamation_mark</texture>
-	</red_location_exclamation_spot>	
+	</user_spot_exclamation_minimap>	
 
 	<eliminate_lager_location>
 		<level_map spot="eliminate_lager_spot"		pointer="quest_pointer"/>
@@ -242,10 +254,14 @@
 	
 	<actor_location_pointer>
 		<level_map spot="actor_level_spot_arrow"/>
+		<mini_map spot="actor_level_spot_point"/>
 	</actor_location_pointer>	
 	<actor_level_spot_arrow x="0" y="0" width="15" height="15" heading="1" alignment="c" stretch="1">
 		<texture r="0" g="255" b="255">ui_pointer_mark</texture>
 	</actor_level_spot_arrow>
+	<actor_level_spot_point x="0" y="0" width="4" height="4" heading="1" alignment="c" stretch="1">
+		<texture r="0" g="255" b="255">ui_minimap_point</texture>
+	</actor_level_spot_point>	
 	
 	<selected_target>
 		<level_map spot="level_map_spot_border"/>

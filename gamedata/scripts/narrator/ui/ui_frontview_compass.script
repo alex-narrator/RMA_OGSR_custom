@@ -6,6 +6,7 @@ local msm = map_spots_manager
 local sim = alife()
 
 local spot_static_name = "ui_compass"
+local spot_type = "mini_map"
 
 local directions = {
 	[0] = "N",
@@ -76,9 +77,6 @@ function CompassOverlay:InitControls()
 	compass_params.hide_point_off_bound = xml:ReadAttribInt(root, "hide_point_off_bound", 1) > 0 and true or false
 	compass_params.hide_quest_point_off_bound = xml:ReadAttribInt(root, "hide_quest_point_off_bound", 1) > 0 and true or false
 	
-	compass_params.spot_scale = xml:ReadAttribFlt(root, "spot_scale", 1)
-	
-	compass_params.use_minimap_spots = xml:ReadAttribInt(root, "use_minimap_spots", 1) > 0 and true or false
 	compass_params.show_user_spots = xml:ReadAttribInt(root, "show_user_spots", 1) > 0 and true or false
 	
 	self.compass_modern.params = compass_params
@@ -91,7 +89,7 @@ function CompassOverlay:InitControls()
 	
 	self:FillSpots()
 	
-	self.selected_target_spot = ui_map_utils.get_spot_static("selected_target", self.compass_modern_scale, compass_params.use_minimap_spots)
+	self.selected_target_spot = ui_map_utils.get_spot_static("selected_target", self.compass_modern_scale, spot_type)
 end
 
 function CompassOverlay:FillSpots()
@@ -101,15 +99,14 @@ function CompassOverlay:FillSpots()
 end
 
 function CompassOverlay:AddSpot(spot, spot_id)
-	local static = ui_map_utils.get_spot_static(spot.name, self.compass_modern_scale, self.compass_modern.params.use_minimap_spots)
+	local static = ui_map_utils.get_spot_static(spot.name, self.compass_modern_scale, spot_type)
 	if not static then
+		log_news("![%s] can`t create spot [%s]", script_name(), spot.name)
 	return end
 	if not spot.static then
 		spot.static = {}
 	end
-	spot.static[spot_static_name] = static
-	static:SetWidth(static:GetWidth() * self.compass_modern.params.spot_scale)
-	static:SetHeight(static:GetHeight() * self.compass_modern.params.spot_scale)	
+	spot.static[spot_static_name] = static	
 end
 
 function CompassOverlay:RemoveSpot(spot, spot_id)
@@ -159,7 +156,7 @@ function CompassOverlay:ShowFrontViewMarks()
 	local actor_pos = actor:position()
 	
 	for id, spot in pairs(msm.get_spots()) do
-		local static = spot.static[spot_static_name]
+		local static = spot.static and spot.static[spot_static_name]
 		if static then
 			static:Show(false)
 			if not spot.hide_spot and not spot.is_actor_pointer then

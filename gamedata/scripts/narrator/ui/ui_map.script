@@ -6,6 +6,7 @@ local def_rect = vector4():set(0, 0, 1024, 1024)
 local sim = alife()
 
 local spot_static_name = "ui_map"
+local spot_type = "level_map"
 
 local arrow_keys = {
 	[DIK_keys.DIK_UP] = true,
@@ -15,9 +16,9 @@ local arrow_keys = {
 }
 
 local user_spots = {
-	"personal_location",
-	"red_location",
-	"red_location_exclamation",
+	"user_spot_flag",
+	"user_spot_question",
+	"user_spot_exclamation",
 }
 
 class "UIMap" (CUIScriptWnd)
@@ -137,8 +138,8 @@ function UIMap:InitControls(xml, parent, path)
 	self:OnZoomChange()
 	self:UpdateFocusedMapName()
 	self:FillSpots()
-	self.selected_target_spot = ui_map_utils.get_map_spot_static("selected_target", self.map_area)
-	self.selected_target_pointer = ui_map_utils.get_map_spot_static("target_pointer", self.map_area)
+	self.selected_target_spot = ui_map_utils.get_spot_static("selected_target", self.map_area, spot_type)
+	self.selected_target_pointer = ui_map_utils.get_spot_static("target_pointer", self.map_area, spot_type)
 end
 
 function UIMap:GetZoomStep()
@@ -470,7 +471,10 @@ function UIMap:FillSpots()
 end
 
 function UIMap:AddSpot(spot, spot_id)
-	local static = ui_map_utils.get_map_spot_static(spot.name, self.map_area)
+	local static = ui_map_utils.get_spot_static(spot.name, self.map_area, spot_type)
+	if not static then
+		log_news("![%s] can`t create spot [%s]", script_name(), spot.name)
+	return end
 	if not spot.static then
 		spot.static = {}
 	end	
@@ -496,7 +500,7 @@ end
 function UIMap:UpdateSpots()
 	local actor_spot
 	for id, spot in pairs(msm.get_spots()) do
-		local static = spot.static[spot_static_name]
+		local static = spot.static and spot.static[spot_static_name]
 		if static then
 			if self.zoom > 1 and not spot.hide_spot then
 				static:Show(true)
@@ -548,7 +552,7 @@ end
 
 function UIMap:OnSpotFocus()
 	for id, spot in ripairs(msm.get_spots()) do
-		if spot.static[spot_static_name] then
+		if spot.static and spot.static[spot_static_name] then
 			if self:CursorOverWindow(spot.static[spot_static_name], true) then
 				-- log_news("~UIMap:OnSpotFocus")
 				self.spot_focused = spot
@@ -588,7 +592,7 @@ function UIMap:OnSpotClick()
 		precondition = function() return not spot.object_id and spot.name ~= spot_name end
 		action = msm.change_user_spot_type
 		local idx = properties_box:AddItem(name, precondition, action, spot, spot_name)
-		local spot_icon = ui_map_utils.get_map_spot_static(spot_name, self.map_area)
+		local spot_icon = ui_map_utils.get_spot_static(spot_name, self.map_area, spot_type)
 		self.map_area:DetachChild(spot_icon)
 		properties_box:SetItemIcon(idx, spot_icon:GetTextureName(), nil, spot_icon:GetColor())
 	end

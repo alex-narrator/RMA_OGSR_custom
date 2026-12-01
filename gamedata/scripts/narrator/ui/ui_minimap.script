@@ -8,6 +8,7 @@ local msm = map_spots_manager
 local sim = alife()
 
 local spot_static_name = "ui_minimap"
+local spot_type = "mini_map"
 
 class "UIMiniMap" (CUIScriptWnd)
 
@@ -109,10 +110,6 @@ function UIMiniMap:InitWnd(xml, owner, path)
 	self.zoom_step = xml:ReadAttribFlt(root..":map", "zoom_step", 1)
 	self:SetZoom(self.zoom)
 	
-	self.center = xml:InitStatic(root..":center", self.map)
-	local offset = ui_utils.GetOffset("center", self.center, self.map)
-	self.center:SetWndPos(offset.x, offset.y)
-	
 	self.compass = xml:InitStatic(root..":compass", self.minimap_back)
 	self.compass:EnableHeading(true)
 	local offset = ui_utils.GetOffset("center", self.compass, self.map)
@@ -121,8 +118,8 @@ function UIMiniMap:InitWnd(xml, owner, path)
 	
 	self:FillSpots()
 	
-	self.selected_target_spot = ui_map_utils.get_minimap_spot_static("selected_target", self.map_area, self.is_3d)
-	self.selected_target_pointer = ui_map_utils.get_minimap_spot_static("target_pointer", self.map_area, self.is_3d)	
+	self.selected_target_spot = ui_map_utils.get_spot_static("selected_target", self.map_area, spot_type, self.is_3d)
+	self.selected_target_pointer = ui_map_utils.get_spot_static("target_pointer", self.map_area, spot_type, self.is_3d)	
 end
 
 function UIMiniMap:FillSpots()
@@ -132,8 +129,9 @@ function UIMiniMap:FillSpots()
 end
 
 function UIMiniMap:AddSpot(spot, spot_id)
-	local static = ui_map_utils.get_minimap_spot_static(spot.name, self.map_area, self.is_3d)
+	local static = ui_map_utils.get_spot_static(spot.name, self.map_area, spot_type, self.is_3d)
 	if not static then
+		log_news("![%s] can`t create spot [%s]", script_name(), spot.name)
 	return end
 	local static_name = self.is_3d and spot_static_name.."_3d" or spot_static_name
 	if not spot.static then
@@ -202,7 +200,7 @@ function UIMiniMap:UpdateSpots()
 	local static_name = self.is_3d and spot_static_name.."_3d" or spot_static_name
 	local map_heading = self.map_area:GetHeading()
 	for id, spot in pairs(msm.get_spots()) do
-		local static = spot.static[static_name]
+		local static = spot.static and spot.static[static_name]
 		if static then
 			static:Show(false)
 			if not spot.hide_spot then
