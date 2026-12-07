@@ -1,12 +1,14 @@
 -- -*- mode: lua; coding: windows-1251-dos -*-
 local OVERLAY_XML = "script_overlays\\ui_frontview_compass_overlay.xml"
 
+local LOG_SPOTS_NO_STATIC_MODE = ui_map_utils.spot_no_statig_log_mode()
+
 local sm = ogsr_signals.get_mgr()
 local msm = map_spots_manager
 local sim = alife()
 
 local spot_static_name = "ui_compass"
-local spot_type = "mini_map"
+local spot_type = "compass"
 
 local directions = {
 	[0] = "N",
@@ -101,7 +103,13 @@ end
 function CompassOverlay:AddSpot(spot, spot_id)
 	local static = ui_map_utils.get_spot_static(spot.name, self.compass_modern_scale, spot_type)
 	if not static then
-		log_news("![%s] can`t create spot [%s]", script_name(), spot.name)
+		if LOG_SPOTS_NO_STATIC_MODE then
+			if LOG_SPOTS_NO_STATIC_MODE == 1 then
+				log3("![%s] can`t create spot [%s]", script_name(), spot.name)
+			else
+				log_news("![%s] can`t create spot [%s]", script_name(), spot.name)
+			end
+		end
 	return end
 	if not spot.static then
 		spot.static = {}
@@ -192,9 +200,11 @@ function CompassOverlay:ShowFrontViewMarks()
 		end
 	end
 	
-	self.selected_target_spot:Show(show_target_spot)
-	if show_target_spot then
-		local pos = point_on_screen.compass_ui_projection(selected_target.position, scale_size.x, scale_size.y + params.vertical_mark_add)
-		self.selected_target_spot:SetWndPos(pos.x, pos.y)
-	end	
+	if self.selected_target_spot then
+		self.selected_target_spot:Show(show_target_spot)
+		if show_target_spot then
+			local pos = point_on_screen.compass_ui_projection(selected_target.position, scale_size.x, scale_size.y + params.vertical_mark_add)
+			self.selected_target_spot:SetWndPos(pos.x, pos.y)
+		end
+	end
 end

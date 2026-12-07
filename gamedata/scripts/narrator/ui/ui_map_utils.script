@@ -114,23 +114,49 @@ local size_3d_k = 0.00025
 local xml = CScriptXmlInit()
 xml:ParseFile(SPOTS_XML)
 
+--//nil - not logged
+--//1 - log3
+--//2 - log_news
+local log_mode
+--//same for map windows
+function spot_no_statig_log_mode()
+end
+
 function get_spot_static(spot_name, parent, spot_type, for_3d_ui)
 	if not spot_type then
 		log_news("![%s]: spot_type is nil for spot [%s]", script_name(), spot_name)
 	return end
 	
 	if not xml:HasNode(spot_name) then
-		log_news("![%s]: spot [%s] not decribed in [%s]", script_name(), spot_name, SPOTS_XML)
+		if log_mode then
+			if log_mode == 1 then
+				log3("![%s]: spot [%s] not decribed in [%s]", script_name(), spot_name, SPOTS_XML)
+			else
+				log_news("![%s]: spot [%s] not decribed in [%s]", script_name(), spot_name, SPOTS_XML)
+			end
+		end
 	return end
 	
 	local spot_name_path = spot_name..":"..spot_type
 	if not xml:HasNode(spot_name_path) then
-		log_news("~[%s]: spot [%s] - path [%s] not decribed in [%s]", script_name(), spot_name, spot_name_path, SPOTS_XML)
+		if log_mode then
+			if log_mode == 1 then
+				log3("~[%s]: spot [%s] - path [%s] not decribed in [%s]", script_name(), spot_name, spot_name_path, SPOTS_XML)
+			else
+				log_news("~[%s]: spot [%s] - path [%s] not decribed in [%s]", script_name(), spot_name, spot_name_path, SPOTS_XML)
+			end
+		end
 	return end
 	
 	local spot_static_name = xml:ReadAttrib(spot_name_path, "spot", nil)
 	if not spot_static_name then
-		log_news("~[%s]: spot [%s] path [%s] - tag 'spot' not decribed in [%s]", script_name(), spot_name, spot_name_path, SPOTS_XML)
+		if log_mode then
+			if log_mode == 1 then
+				log3("~[%s]: spot [%s] path [%s] - tag 'spot' not decribed in [%s]", script_name(), spot_name, spot_name_path, SPOTS_XML)
+			else
+				log_news("~[%s]: spot [%s] path [%s] - tag 'spot' not decribed in [%s]", script_name(), spot_name, spot_name_path, SPOTS_XML)
+			end
+		end
 	return end
 	
 	local static = xml:InitStatic(spot_static_name, parent)
@@ -138,8 +164,6 @@ function get_spot_static(spot_name, parent, spot_type, for_3d_ui)
 	static:SetStretchTexture(true)
 	if for_3d_ui then
 		static:InitTextureEx(static:GetTextureName(), "hud\\p3d")
-	elseif not static:HeadingEnabled() then
-		static:SetWidth(static:GetWidth() * get_current_kx())
 	end
 	if for_3d_ui then
 		static:SetWidth(static:GetWidth() * size_3d_k)

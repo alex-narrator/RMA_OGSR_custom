@@ -516,7 +516,6 @@ function set_poi_map_mark(sp1, sp2, dlg_id, phr_id)
 	if not sobj then
 	return end
 	local text = game.translate_string(poi.text or "")
-	level.map_add_object_spot(sobj.id, poi_spot, text)
 	map_spots_manager.add_object_spot(sobj.id, poi_spot, text)
 	news_manager.custom_news("st_map_location_added", text, "ui_new_map_location")
 end

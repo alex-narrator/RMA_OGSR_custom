@@ -3,6 +3,8 @@ local no_map_texture = "ui\\ui_nomap2"
 local no_map_rect = vector4():set(-10000,-10000,10000,10000)
 local def_texture_size = vector2():set(1024, 1024)
 
+local LOG_SPOTS_NO_STATIC_MODE = ui_map_utils.spot_no_statig_log_mode()
+
 local sm = ogsr_signals.get_mgr()
 local msm = map_spots_manager
 local sim = alife()
@@ -14,6 +16,7 @@ class "UIMiniMap" (CUIScriptWnd)
 
 function UIMiniMap:__init(xml, owner, path, is_3d) super()
 	self.is_3d = is_3d
+	self.spot_type = is_3d and spot_type.."_3d" or spot_type
 	self:InitLevelMap()
 	self:InitWnd(xml, owner, path)
 	self:Subscribe()
@@ -118,8 +121,8 @@ function UIMiniMap:InitWnd(xml, owner, path)
 	
 	self:FillSpots()
 	
-	self.selected_target_spot = ui_map_utils.get_spot_static("selected_target", self.map_area, spot_type, self.is_3d)
-	self.selected_target_pointer = ui_map_utils.get_spot_static("target_pointer", self.map_area, spot_type, self.is_3d)	
+	self.selected_target_spot = ui_map_utils.get_spot_static("selected_target", self.map_area, self.spot_type, self.is_3d)
+	self.selected_target_pointer = ui_map_utils.get_spot_static("target_pointer", self.map_area, self.spot_type, self.is_3d)	
 end
 
 function UIMiniMap:FillSpots()
@@ -129,10 +132,16 @@ function UIMiniMap:FillSpots()
 end
 
 function UIMiniMap:AddSpot(spot, spot_id)
-	local static = ui_map_utils.get_spot_static(spot.name, self.map_area, spot_type, self.is_3d)
+	local static = ui_map_utils.get_spot_static(spot.name, self.map_area, self.spot_type, self.is_3d)
 	if not static then
-		log_news("![%s] can`t create spot [%s]", script_name(), spot.name)
-	return end
+		if LOG_SPOTS_NO_STATIC_MODE then
+			if LOG_SPOTS_NO_STATIC_MODE == 1 then
+				log3("![%s] can`t create spot [%s]", script_name(), spot.name)
+			else
+				log_news("![%s] can`t create spot [%s]", script_name(), spot.name)
+			end
+		end
+	return end	
 	local static_name = self.is_3d and spot_static_name.."_3d" or spot_static_name
 	if not spot.static then
 		spot.static = {}
@@ -231,20 +240,22 @@ function UIMiniMap:UpdateSpots()
 		end
 	end
 	
-	self.selected_target_spot:Show(false)
-	self.selected_target_pointer:Show(false)
-	local selected_target = ui_map_utils.get_selected_target()
-	if selected_target then
-		local spot_r = math.max(self.selected_target_spot:GetWidth(), self.selected_target_spot:GetHeight()) * 0.5
-		local ui_pos, in_bound = self:GetMapPos(selected_target.position, spot_r * 0.75)
-		if in_bound then
-			self.selected_target_spot:Show(true)
-			self.selected_target_spot:SetWndPos(ui_pos.x, ui_pos.y)
-		else
-			self.selected_target_pointer:Show(true)
-			self.selected_target_pointer:SetWndPos(ui_pos.x, ui_pos.y)
-			local heading = ui_map_utils.get_selected_target_heading(selected_target.position)
-			self.selected_target_pointer:SetHeading(heading)
+	if self.selected_target_spot then
+		self.selected_target_spot:Show(false)
+		self.selected_target_pointer:Show(false)
+		local selected_target = ui_map_utils.get_selected_target()
+		if selected_target then
+			local spot_r = math.max(self.selected_target_spot:GetWidth(), self.selected_target_spot:GetHeight()) * 0.5
+			local ui_pos, in_bound = self:GetMapPos(selected_target.position, spot_r * 0.75)
+			if in_bound then
+				self.selected_target_spot:Show(true)
+				self.selected_target_spot:SetWndPos(ui_pos.x, ui_pos.y)
+			else
+				self.selected_target_pointer:Show(true)
+				self.selected_target_pointer:SetWndPos(ui_pos.x, ui_pos.y)
+				local heading = ui_map_utils.get_selected_target_heading(selected_target.position)
+				self.selected_target_pointer:SetHeading(heading)
+			end
 		end
 	end
 end

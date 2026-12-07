@@ -1,0 +1,152 @@
+-- -*- mode: lua; coding: windows-1251-dos -*-
+local OVERLAY_XML = "script_overlays\\ui_msg_log.xml"
+local subscribed = false
+local hud = get_hud()
+
+local msg_wnd
+
+function attach(sm)
+	sm:subscribe({signal = "on_spawn", 		fun = this.create_window})
+	sm:subscribe({signal = "on_destroy", 	fun = this.destroy_window})
+end
+
+function create_window()
+	if not msg_wnd then
+		msg_wnd = UiMsgLog()
+	end
+	hud:AddDialogToRender(msg_wnd)
+end
+
+function destroy_window()
+	if msg_wnd then
+		msg_wnd:DetachWnd()
+		hud:RemoveDialogToRender(msg_wnd)
+		msg_wnd = false
+	end
+end
+
+function get_wnd()
+	return msg_wnd
+end
+
+class "UiMsgLog" (CUIScriptWnd)
+
+function UiMsgLog:__init() super()
+	self:InitControls()
+	self:Subscribe()
+	self:SetAutoDelete(true)
+end
+
+function UiMsgLog:__finalize()
+	--log_news("UiMsgLog:__finalize()")
+end
+
+function UiMsgLog:Subscribe()
+	if not self.subscribed then
+		self.subscribed = {
+			{signal = "on_game_news", self = self, fun = self.AddNews},
+		}
+		local sm = ogsr_signals.get_mgr()
+		for _, s in ipairs( self.subscribed ) do
+			sm:subscribe( s )
+		end
+	end
+end
+
+function UiMsgLog:Unsubscribe()
+	if self.subscribed then
+		local sm = ogsr_signals.get_mgr()
+		for _, s in ipairs( self.subscribed ) do
+			sm:unsubscribe( s )
+		end
+		self.subscribed = false
+	end
+end
+
+function UiMsgLog:DetachWnd()
+	self:Unsubscribe()
+	self:ClearCallbacks()
+end
+
+function UiMsgLog:InitControls()
+	self:Init(0, 0, UI_BASE_WIDTH, UI_BASE_HEIGHT)
+	self:Show(true)
+	
+	local xml = CScriptXmlInit()
+	self.xml = xml
+	xml:ParseFile(OVERLAY_XML)
+	
+	xml:InitAutoStaticGroup("w:auto_static", self)
+	
+	local root = "news_scroll_view"
+	self.news_scroll_view = xml:InitScrollView(root, self)
+	self.news = {}
+end
+
+function UiMsgLog:AddNews(text, texture, rect, time_to_show)
+	if not time_to_show or time_to_show == 0 then
+	return end
+	
+	local news_item_path = "news_scroll_view:news_item"
+	
+	local function setup_light_anim(static)
+		static:SetLightAnimDelay(time_to_show)
+		static:SetLightAnim("ui_main_msgs_short", false, true, true, true)
+	end
+	
+	local news_item = self.xml:InitStatic(news_item_path, self.news_scroll_view)
+	setup_light_anim(news_item)
+	--//icon
+	local news_icon = self.xml:InitStatic(news_item_path..":news_icon", news_item)
+	setup_light_anim(news_icon)
+	local image = CUIStatic()
+	setup_light_anim(image)
+	image:SetStretchTexture(true)
+	local r = rect
+	local size = vector2():set(r.x2 * get_current_kx(), r.y2)
+	image:SetOriginalRect(r.x1, r.y1, r.x2, r.y2)
+	image:InitTexture(texture)
+	image:SetWidth(size.x)
+	image:SetHeight(size.y)
+	ui_utils.FitStaticToSize(news_icon, image, true)
+	local offset = ui_utils.GetOffset("left_top", image, news_icon)
+	image:SetWndPos(offset.x, offset.y)
+	news_icon:AttachChild(image)
+	--//text
+	local news_text = self.xml:InitStatic(news_item_path..":news_text", news_item)
+	setup_light_anim(news_text)
+	local news_receive_time = game.get_game_time()
+	local time_text = string.format("[%s]", news_receive_time:timeToString(game.CTime.TimeToMinutes))	
+	news_text:SetText(time_text.." "..text)
+	news_text:AdjustHeightToText()
+	if news_text:GetHeight() > news_item:GetHeight() then
+		news_item:SetHeight(news_text:GetHeight())
+	end
+	
+	local news_entry = {
+		news_item = news_item,
+		hide_time = time_global() + time_to_show
+	}
+	
+	table.insert(self.news, news_entry)
+end
+
+function UiMsgLog:UpdateNews()
+	local tg = time_global()
+	for k,v in ripairs(self.news) do
+		if tg > v.hide_time then
+			if v.news_item:IsLightAnimStopped() then
+				self.news_scroll_view:RemoveWindow(v.news_item)
+				table.remove(self.news, k)
+			end
+		end
+	end
+end
+
+function UiMsgLog:Update()
+	CUIScriptWnd.Update(self)
+	-- if not actor:alive() then
+		-- self:Show(false)
+	-- return end
+	self:UpdateNews()
+end

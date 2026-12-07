@@ -2,6 +2,8 @@
 local sm = ogsr_signals.get_mgr()
 local msm = map_spots_manager
 
+local LOG_SPOTS_NO_STATIC_MODE = ui_map_utils.spot_no_statig_log_mode()
+
 local def_rect = vector4():set(0, 0, 1024, 1024)
 local sim = alife()
 
@@ -473,7 +475,13 @@ end
 function UIMap:AddSpot(spot, spot_id)
 	local static = ui_map_utils.get_spot_static(spot.name, self.map_area, spot_type)
 	if not static then
-		log_news("![%s] can`t create spot [%s]", script_name(), spot.name)
+		if LOG_SPOTS_NO_STATIC_MODE then
+			if LOG_SPOTS_NO_STATIC_MODE == 1 then
+				log3("![%s] can`t create spot [%s]", script_name(), spot.name)
+			else
+				log_news("![%s] can`t create spot [%s]", script_name(), spot.name)
+			end
+		end
 	return end
 	if not spot.static then
 		spot.static = {}
@@ -530,22 +538,24 @@ function UIMap:UpdateSpots()
 	end
 	local selected_target = ui_map_utils.get_selected_target()
 	local show = selected_target and self.zoom > 1
-	self.selected_target_spot:Show(show)
-	if show then
-		local wnd_pos = self:WorldToMap(selected_target.level_id, selected_target.position)
-		self.selected_target_spot:SetWndPos(wnd_pos.x, wnd_pos.y)
-		local show_pointer = not self:IsSpotVisible(self.selected_target_spot)
-		self.selected_target_pointer:Show(show_pointer)
-		if show_pointer then
-			local min_x, max_x, min_y, max_y = self:GetClampedBoundsOnArea()
-			local x = math.clamp(wnd_pos.x, min_x, max_x)
-			local y = math.clamp(wnd_pos.y, min_y, max_y)
-			self.selected_target_pointer:SetWndPos(x, y)
-			local tgt_pos = self.selected_target_pointer:GetWndPos()
-			-- local ancor_pos = (actor_spot and self:IsSpotVisible(actor_spot)) and actor_spot.pos or vector2():set(self.map:GetWidth() * 0.5 - self.map_area:GetWndPos().x, self.map:GetHeight() * 0.5 - self.map_area:GetWndPos().y)
-			local ancor_pos = vector2():set(self.map:GetWidth() * 0.5 - self.map_area:GetWndPos().x, self.map:GetHeight() * 0.5 - self.map_area:GetWndPos().y)
-			local dir = ancor_pos:sub(tgt_pos)
-			self.selected_target_pointer:SetHeading(-dir:getH())
+	if self.selected_target_spot then
+		self.selected_target_spot:Show(show)
+		if show then
+			local wnd_pos = self:WorldToMap(selected_target.level_id, selected_target.position)
+			self.selected_target_spot:SetWndPos(wnd_pos.x, wnd_pos.y)
+			local show_pointer = not self:IsSpotVisible(self.selected_target_spot)
+			self.selected_target_pointer:Show(show_pointer)
+			if show_pointer then
+				local min_x, max_x, min_y, max_y = self:GetClampedBoundsOnArea()
+				local x = math.clamp(wnd_pos.x, min_x, max_x)
+				local y = math.clamp(wnd_pos.y, min_y, max_y)
+				self.selected_target_pointer:SetWndPos(x, y)
+				local tgt_pos = self.selected_target_pointer:GetWndPos()
+				-- local ancor_pos = (actor_spot and self:IsSpotVisible(actor_spot)) and actor_spot.pos or vector2():set(self.map:GetWidth() * 0.5 - self.map_area:GetWndPos().x, self.map:GetHeight() * 0.5 - self.map_area:GetWndPos().y)
+				local ancor_pos = vector2():set(self.map:GetWidth() * 0.5 - self.map_area:GetWndPos().x, self.map:GetHeight() * 0.5 - self.map_area:GetWndPos().y)
+				local dir = ancor_pos:sub(tgt_pos)
+				self.selected_target_pointer:SetHeading(-dir:getH())
+			end
 		end
 	end
 end
